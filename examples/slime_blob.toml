@@ -1,0 +1,39 @@
+# Level 1: slime blob. One rounded shape on one bone, one colour.
+
+[meta]
+name = "slime_blob"
+target_height_m = 0.45
+tri_budget = 5000
+subdivisions = 3
+
+# The body joint sits on the ground; the whole slime follows it.
+[[skeleton.joints]]
+id = "body"
+parent = "root"
+pos = [0.0, 0.0, 0.0]
+
+# End of the sweep, at the top of the slime.
+[[skeleton.joints]]
+id = "top"
+parent = "body"
+pos = [0.0, 0.47, 0.0]
+
+# A squat dome: a wide base that tucks in at the ground, a soft round top.
+[[parts]]
+id = "body"
+kind = "sweep"
+joints = ["body", "top"]
+bind = "rigid"
+material = "slime"
+sections = [
+  { t = 0.00, poly = "oval_8", scale = [0.31, 0.29] },
+  { t = 0.12, poly = "oval_8", scale = [0.39, 0.37] },
+  { t = 0.42, poly = "oval_8", scale = [0.36, 0.34] },
+  { t = 0.72, poly = "oval_8", scale = [0.25, 0.24] },
+  { t = 1.00, poly = "oval_8", scale = [0.09, 0.09] },
+]
+
+[materials.slime]
+base = "#6FA36B"
+roughness = 0.35
+metallic = 0.0

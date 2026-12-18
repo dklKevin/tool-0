@@ -1,0 +1,165 @@
+# Level 3: fish. A body plus thin fins attached to it, mirrored left to right.
+
+[meta]
+name = "fish"
+target_height_m = 0.165
+tri_budget = 18000
+subdivisions = 2
+
+# The spine runs from the snout back to the base of the tail, head toward +Z,
+# swimming 0.2 m above the ground.
+[[skeleton.joints]]
+id = "head"
+parent = "root"
+pos = [0.0, 0.2, 0.19]
+
+[[skeleton.joints]]
+id = "spine_01"
+parent = "head"
+pos = [0.0, 0.0, -0.07]
+
+# Pectoral fin joint at the root of the left fin; mirroring makes pec_fin_r.
+[[skeleton.joints]]
+id = "pec_fin_l"
+parent = "spine_01"
+pos = [0.021, -0.006, -0.007]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "spine_02"
+parent = "spine_01"
+pos = [0.0, 0.0, -0.07]
+
+[[skeleton.joints]]
+id = "spine_03"
+parent = "spine_02"
+pos = [0.0, 0.0, -0.07]
+
+[[skeleton.joints]]
+id = "spine_04"
+parent = "spine_03"
+pos = [0.0, 0.0, -0.06]
+
+[[skeleton.joints]]
+id = "tail_01"
+parent = "spine_04"
+pos = [0.0, 0.0, -0.05]
+
+# Base of the tail fin; the tail fin follows this joint.
+[[skeleton.joints]]
+id = "tail_02"
+parent = "tail_01"
+pos = [0.0, 0.0, -0.04]
+
+# Deep, narrow body: half-width across, half-depth up and down.
+[[parts]]
+id = "body"
+kind = "sweep"
+joints = ["head", "spine_01", "spine_02", "spine_03", "spine_04", "tail_01", "tail_02"]
+bind = "chain"
+material = "scales"
+sections = [
+  { t = 0.00, poly = "oval_8", scale = [0.008, 0.010] },
+  { t = 0.05, poly = "oval_8", scale = [0.018, 0.026] },
+  { t = 0.15, poly = "oval_8", scale = [0.028, 0.045] },
+  { t = 0.30, poly = "oval_8", scale = [0.034, 0.058] },
+  { t = 0.45, poly = "oval_8", scale = [0.033, 0.058] },
+  { t = 0.62, poly = "oval_8", scale = [0.026, 0.045] },
+  { t = 0.80, poly = "oval_8", scale = [0.015, 0.026] },
+  { t = 0.93, poly = "oval_8", scale = [0.009, 0.016] },
+  { t = 1.00, poly = "oval_8", scale = [0.010, 0.019] },
+]
+
+# Fins. Each ray runs from inside the body to the fin's edge; a point is
+# [t along the body, metres out from the spine toward the angle].
+# Angle: 0 is the fish's left, 90 up, 180 right, 270 down.
+
+[[parts]]
+id = "dorsal_fin"
+kind = "sheet_membrane"
+attach = { part = "body", angle = 90 }
+bind = "chain"
+material = "fins"
+solidify = { thickness = 0.003 }
+rays = [
+  { from = [0.22, 0.036], to = [0.27, 0.085] },
+  { from = [0.32, 0.042], to = [0.38, 0.092] },
+  { from = [0.42, 0.043], to = [0.49, 0.087] },
+  { from = [0.52, 0.040], to = [0.58, 0.072] },
+  { from = [0.60, 0.034], to = [0.65, 0.050] },
+]
+
+[[parts]]
+id = "anal_fin"
+kind = "sheet_membrane"
+attach = { part = "body", angle = 270 }
+bind = "chain"
+material = "fins"
+solidify = { thickness = 0.003 }
+rays = [
+  { from = [0.62, 0.032], to = [0.66, 0.072] },
+  { from = [0.69, 0.028], to = [0.74, 0.064] },
+  { from = [0.76, 0.020], to = [0.80, 0.036] },
+]
+
+# Below the belly, angled out to the left; mirroring makes the right one.
+[[parts]]
+id = "pelvic_fin_l"
+kind = "sheet_membrane"
+attach = { part = "body", angle = 300 }
+bind = "chain"
+material = "fins"
+mirror_x = true
+solidify = { thickness = 0.003 }
+rays = [
+  { from = [0.34, 0.034], to = [0.42, 0.068] },
+  { from = [0.37, 0.034], to = [0.47, 0.064] },
+  { from = [0.40, 0.033], to = [0.48, 0.048] },
+]
+
+# Behind the gills, swept back; it flaps on its own joint.
+[[parts]]
+id = "pectoral_fin_l"
+kind = "sheet_membrane"
+attach = { part = "body", angle = 345 }
+joints = ["pec_fin_l"]
+bind = "rigid"
+material = "fins"
+mirror_x = true
+solidify = { thickness = 0.003 }
+rays = [
+  { from = [0.200, 0.020], to = [0.27, 0.060] },
+  { from = [0.215, 0.020], to = [0.32, 0.058] },
+  { from = [0.230, 0.020], to = [0.34, 0.044] },
+  { from = [0.240, 0.019], to = [0.32, 0.028] },
+]
+
+# A forked tail fin fanning out past the end of the body, top to bottom.
+[[parts]]
+id = "tail_fin"
+kind = "sheet_membrane"
+attach = { part = "body", angle = 90 }
+joints = ["tail_02"]
+bind = "rigid"
+material = "fins"
+solidify = { thickness = 0.003 }
+rays = [
+  { from = [0.940, 0.011], to = [1.17, 0.058] },
+  { from = [0.955, 0.008], to = [1.24, 0.053] },
+  { from = [0.965, 0.003], to = [1.17, 0.019] },
+  { from = [0.970, 0.000], to = [1.13, 0.000] },
+  { from = [0.965, -0.003], to = [1.17, -0.019] },
+  { from = [0.955, -0.008], to = [1.24, -0.053] },
+  { from = [0.940, -0.011], to = [1.17, -0.058] },
+]
+
+[materials.scales]
+base = "#C9B458"
+roughness = 0.4
+metallic = 0.0
+pattern = { kind = "bands", color = "#4C5A2E", count = 6, width = 0.28 }
+
+[materials.fins]
+base = "#D0643A"
+roughness = 0.5
+metallic = 0.0

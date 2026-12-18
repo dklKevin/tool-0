@@ -1,0 +1,32 @@
+status: ok
+glb: examples/beetle.glb
+glb_bytes: 556020
+character: beetle
+budgets:
+  tris: 15392
+  tris_max: 20000
+  bones: 35
+  bones_max: 256
+  influences: 3
+  influences_max: 4
+geometry:
+  parts: 4
+  vertices: 8745
+  subdivisions: 1
+  height_m: 0.0743
+  target_height_m: 0.074
+  non_manifold_edges: 0
+  degenerate_tris: 0
+surface:
+  uv_sets: 1
+  textures: 0
+  texture_px: 0
+bend:
+  joints_tested: 26
+  worst_pinch: 0.1014
+  worst_pinch_joint: coxa3_r
+  most_overlaps: 85
+  most_overlaps_joint: thorax
+  shortest_edge: 0.0881
+  longest_edge: 4.1828
+warnings: 0

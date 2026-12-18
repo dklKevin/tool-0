@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "three": "r187",
+  "meshes": 1,
+  "vertices": 4751,
+  "triangles": 9088,
+  "uv_sets": 1,
+  "seam_vertices": 408,
+  "bones": 15,
+  "max_influences": 2,
+  "materials": [
+    {
+      "name": "scales",
+      "color": "#ffffff",
+      "roughness": 0.45,
+      "texture": "base color"
+    }
+  ],
+  "size_m": [
+    0.3019,
+    0.0527,
+    1.0348
+  ],
+  "rest_error_m": 1.441700765712338e-8,
+  "bind_offset_error_m": 2.618559310536382e-8,
+  "authored_pose": {
+    "bones_posed": 0,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0,
+    "stretch": [
+      1,
+      1
+    ]
+  },
+  "move": {
+    "bone": "body_04",
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.2425,
+    "stretch": [
+      0.882,
+      1.877
+    ]
+  },
+  "bend": {
+    "joints": 12,
+    "degrees_each": 20,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 1.0007,
+    "stretch": [
+      0.824,
+      1.303
+    ]
+  }
+}

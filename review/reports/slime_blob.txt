@@ -1,0 +1,24 @@
+status: ok
+glb: examples/slime_blob.glb
+glb_bytes: 157980
+character: slime_blob
+budgets:
+  tris: 4608
+  tris_max: 5000
+  bones: 3
+  bones_max: 256
+  influences: 1
+  influences_max: 4
+geometry:
+  parts: 1
+  vertices: 2467
+  subdivisions: 3
+  height_m: 0.4596
+  target_height_m: 0.45
+  non_manifold_edges: 0
+  degenerate_tris: 0
+surface:
+  uv_sets: 1
+  textures: 0
+  texture_px: 0
+warnings: 0

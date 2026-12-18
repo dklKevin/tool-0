@@ -1,0 +1,31 @@
+status: ok
+glb: examples/lizard.glb
+glb_bytes: 618684
+character: lizard
+budgets:
+  tris: 17024
+  tris_max: 30000
+  bones: 34
+  bones_max: 256
+  influences: 4
+  influences_max: 4
+geometry:
+  parts: 8
+  vertices: 9732
+  subdivisions: 1
+  height_m: 0.1143
+  target_height_m: 0.113
+  non_manifold_edges: 0
+  degenerate_tris: 0
+surface:
+  uv_sets: 1
+  textures: 0
+  texture_px: 0
+bend:
+  joints_tested: 25
+  worst_pinch: 0.1668
+  worst_pinch_joint: foot_l
+  most_overlaps: 0
+  shortest_edge: 0.373
+  longest_edge: 1.667
+warnings: 0

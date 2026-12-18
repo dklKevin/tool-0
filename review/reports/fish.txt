@@ -1,0 +1,32 @@
+status: ok
+glb: examples/fish.glb
+glb_bytes: 565012
+character: fish
+budgets:
+  tris: 15552
+  tris_max: 18000
+  bones: 10
+  bones_max: 256
+  influences: 2
+  influences_max: 4
+geometry:
+  parts: 8
+  vertices: 8880
+  subdivisions: 2
+  height_m: 0.1611
+  target_height_m: 0.165
+  non_manifold_edges: 0
+  degenerate_tris: 0
+surface:
+  uv_sets: 1
+  textures: 1
+  texture_px: 1024
+bend:
+  joints_tested: 5
+  worst_pinch: 0.2874
+  worst_pinch_joint: spine_01
+  most_overlaps: 62
+  most_overlaps_joint: spine_02
+  shortest_edge: 0.0158
+  longest_edge: 2.0127
+warnings: 0

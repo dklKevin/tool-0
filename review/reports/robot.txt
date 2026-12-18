@@ -1,0 +1,28 @@
+status: ok
+glb: examples/robot.glb
+glb_bytes: 671156
+character: robot
+budgets:
+  tris: 17152
+  tris_max: 20000
+  bones: 16
+  bones_max: 256
+  influences: 1
+  influences_max: 4
+geometry:
+  parts: 30
+  vertices: 10702
+  subdivisions: 2
+  height_m: 0.6985
+  target_height_m: 0.7
+  non_manifold_edges: 0
+  degenerate_tris: 0
+surface:
+  uv_sets: 1
+  textures: 0
+  texture_px: 0
+pose:
+  targets: 3
+  largest_miss_m: 0
+  lowest_point_m: 0
+warnings: 0

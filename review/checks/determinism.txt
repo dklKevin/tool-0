@@ -1,0 +1,6 @@
+slime_blob debug=release
+snake debug=release
+fish debug=release
+robot debug=release
+beetle debug=release
+lizard debug=release

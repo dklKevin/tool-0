@@ -1,0 +1,257 @@
+# Level 5: armored beetle.
+# Six legs and a horn meet the body as one mesh: where each leaves the body
+# a hole is cut and bridged to it. Legs and body are split into rigid
+# segments that bend only at their joints. Each leg ends in a pair of hooked
+# claws; the horn narrows to a point.
+#
+# Axes: +Y up, +Z front, +X the beetle's left. Metres.
+# Section t values were computed from fractions along each bone by a helper
+# script, as for the snake.
+
+[meta]
+name = "beetle"
+target_height_m = 0.074
+tri_budget = 20000
+subdivisions = 1
+
+# --- skeleton -------------------------------------------------------------
+# The body runs back to front: elytra, pronotum, head. Each leg hangs from
+# the body bone it meets: front legs from the pronotum, the others from the
+# elytra.
+
+[[skeleton.joints]]
+id = "abdomen"
+parent = "root"
+pos = [0.0, 0.034, -0.045]
+
+[[skeleton.joints]]
+id = "thorax"
+parent = "abdomen"
+pos = [0.0, 0.002, 0.057]
+
+[[skeleton.joints]]
+id = "head"
+parent = "thorax"
+pos = [0.0, -0.004, 0.028]
+
+[[skeleton.joints]]
+id = "head_end"
+parent = "head"
+pos = [0.0, -0.004, 0.018]
+
+[[skeleton.joints]]
+id = "coxa1_l"
+parent = "thorax"
+pos = [0.012, -0.011, 0.0123]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "femur1_l"
+parent = "coxa1_l"
+pos = [0.012, -0.004, 0.004]
+
+[[skeleton.joints]]
+id = "tibia1_l"
+parent = "femur1_l"
+pos = [0.016, 0.005, 0.014]
+
+[[skeleton.joints]]
+id = "tarsus1_l"
+parent = "tibia1_l"
+pos = [0.006, -0.022, 0.013]
+
+[[skeleton.joints]]
+id = "foot1_l"
+parent = "tarsus1_l"
+pos = [0.003, -0.001, 0.013]
+
+[[skeleton.joints]]
+id = "coxa2_l"
+parent = "abdomen"
+pos = [0.016, -0.009, 0.039]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "femur2_l"
+parent = "coxa2_l"
+pos = [0.012, -0.004, 0.0]
+
+[[skeleton.joints]]
+id = "tibia2_l"
+parent = "femur2_l"
+pos = [0.02, 0.005, 0.004]
+
+[[skeleton.joints]]
+id = "tarsus2_l"
+parent = "tibia2_l"
+pos = [0.011, -0.022, 0.001]
+
+[[skeleton.joints]]
+id = "foot2_l"
+parent = "tarsus2_l"
+pos = [0.007, -0.001, -0.009]
+
+[[skeleton.joints]]
+id = "coxa3_l"
+parent = "abdomen"
+pos = [0.016, -0.009, 0.021]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "femur3_l"
+parent = "coxa3_l"
+pos = [0.012, -0.004, -0.003]
+
+[[skeleton.joints]]
+id = "tibia3_l"
+parent = "femur3_l"
+pos = [0.018, 0.005, -0.009]
+
+[[skeleton.joints]]
+id = "tarsus3_l"
+parent = "tibia3_l"
+pos = [0.008, -0.022, -0.012]
+
+[[skeleton.joints]]
+id = "foot3_l"
+parent = "tarsus3_l"
+pos = [0.003, -0.001, -0.014]
+
+# --- parts ----------------------------------------------------------------
+
+[[parts]]
+id = "body"
+kind = "sweep"
+joints = ["abdomen", "thorax", "head", "head_end"]
+bind = "segments"
+material = "shell"
+sections = [
+  { t = 0.0, poly = "oval_24", scale = [0.004, 0.004] },
+  { t = 0.033, poly = "oval_24", scale = [0.015, 0.011] },
+  { t = 0.1099, poly = "oval_24", scale = [0.023, 0.016] },
+  { t = 0.2474, poly = "oval_24", scale = [0.026, 0.018] },
+  { t = 0.4123, poly = "oval_24", scale = [0.0255, 0.0175] },
+  { t = 0.5112, poly = "oval_24", scale = [0.023, 0.016] },
+  { t = 0.5497, poly = "oval_24", scale = [0.019, 0.0125], crease = 1 },
+  { t = 0.5824, poly = "oval_24", scale = [0.022, 0.0145] },
+  { t = 0.6996, poly = "oval_24", scale = [0.0235, 0.0155] },
+  { t = 0.7896, poly = "oval_24", scale = [0.017, 0.012] },
+  { t = 0.8223, poly = "oval_24", scale = [0.0105, 0.0085], crease = 1 },
+  { t = 0.8578, poly = "oval_24", scale = [0.0125, 0.0098] },
+  { t = 0.9467, poly = "oval_24", scale = [0.012, 0.0092] },
+  { t = 1.0, poly = "oval_24", scale = [0.006, 0.0045] },
+]
+
+[[parts]]
+id = "leg1_l"
+kind = "sweep"
+joints = ["coxa1_l", "femur1_l", "tibia1_l", "tarsus1_l", "foot1_l"]
+bind = "segments"
+material = "leg"
+join = "body"
+mirror_x = true
+claw = { length = 0.005, spread = 60, curl = 100 }
+sections = [
+  { t = 0.0, poly = "oval_8", scale = [0.004, 0.004] },
+  { t = 0.1243, poly = "oval_8", scale = [0.0038, 0.0038] },
+  { t = 0.1775, poly = "oval_8", scale = [0.0026, 0.0026] },
+  { t = 0.2652, poly = "oval_8", scale = [0.003, 0.0044] },
+  { t = 0.3967, poly = "oval_8", scale = [0.0028, 0.0038] },
+  { t = 0.4698, poly = "oval_8", scale = [0.0019, 0.0019] },
+  { t = 0.6278, poly = "oval_8", scale = [0.0022, 0.0028] },
+  { t = 0.7859, poly = "oval_8", scale = [0.0024, 0.0033] },
+  { t = 0.821, poly = "oval_8", scale = [0.0014, 0.0014] },
+  { t = 0.9105, poly = "oval_8", scale = [0.0014, 0.0013] },
+  { t = 1.0, poly = "oval_8", scale = [0.0012, 0.0011] },
+]
+
+[[parts]]
+id = "leg2_l"
+kind = "sweep"
+joints = ["coxa2_l", "femur2_l", "tibia2_l", "tarsus2_l", "foot2_l"]
+bind = "segments"
+material = "leg"
+join = "body"
+mirror_x = true
+claw = { length = 0.005, spread = 60, curl = 100 }
+sections = [
+  { t = 0.0, poly = "oval_8", scale = [0.004, 0.004] },
+  { t = 0.127, poly = "oval_8", scale = [0.0038, 0.0038] },
+  { t = 0.1814, poly = "oval_8", scale = [0.0026, 0.0026] },
+  { t = 0.2718, poly = "oval_8", scale = [0.003, 0.0044] },
+  { t = 0.4074, poly = "oval_8", scale = [0.0028, 0.0038] },
+  { t = 0.4827, poly = "oval_8", scale = [0.0019, 0.0019] },
+  { t = 0.6416, poly = "oval_8", scale = [0.0022, 0.0028] },
+  { t = 0.8005, poly = "oval_8", scale = [0.0024, 0.0033] },
+  { t = 0.8358, poly = "oval_8", scale = [0.0014, 0.0014] },
+  { t = 0.9179, poly = "oval_8", scale = [0.0014, 0.0013] },
+  { t = 1.0, poly = "oval_8", scale = [0.0012, 0.0011] },
+]
+
+[[parts]]
+id = "leg3_l"
+kind = "sweep"
+joints = ["coxa3_l", "femur3_l", "tibia3_l", "tarsus3_l", "foot3_l"]
+bind = "segments"
+material = "leg"
+join = "body"
+mirror_x = true
+claw = { length = 0.005, spread = 60, curl = 100 }
+sections = [
+  { t = 0.0, poly = "oval_8", scale = [0.004, 0.004] },
+  { t = 0.1223, poly = "oval_8", scale = [0.0038, 0.0038] },
+  { t = 0.1747, poly = "oval_8", scale = [0.0026, 0.0026] },
+  { t = 0.2584, poly = "oval_8", scale = [0.003, 0.0044] },
+  { t = 0.3838, poly = "oval_8", scale = [0.0028, 0.0038] },
+  { t = 0.4535, poly = "oval_8", scale = [0.0019, 0.0019] },
+  { t = 0.6126, poly = "oval_8", scale = [0.0022, 0.0028] },
+  { t = 0.7717, poly = "oval_8", scale = [0.0024, 0.0033] },
+  { t = 0.8071, poly = "oval_8", scale = [0.0014, 0.0014] },
+  { t = 0.9035, poly = "oval_8", scale = [0.0014, 0.0013] },
+  { t = 1.0, poly = "oval_8", scale = [0.0012, 0.0011] },
+]
+
+# The horn grows from the top of the head and curls back.
+[[parts]]
+id = "horn"
+kind = "sweep"
+joints = ["head"]
+path = [[0.0, 0.004, 0.0095], [0.0, 0.013, 0.0165], [0.0, 0.025, 0.0195], [0.0, 0.036, 0.0155], [0.0, 0.042, 0.0075]]
+bind = "rigid"
+material = "shell"
+join = "body"
+end = "point"
+sections = [
+  { t = 0.0, poly = "oval_8", scale = [0.0042, 0.0046] },
+  { t = 0.3, poly = "oval_8", scale = [0.0036, 0.004] },
+  { t = 0.6, poly = "oval_8", scale = [0.0026, 0.0028] },
+  { t = 0.8, poly = "oval_8", scale = [0.0018, 0.0019] },
+]
+
+[[parts]]
+id = "eye_l"
+kind = "sweep"
+joints = ["head"]
+path = [[0.0112, 0.0015, 0.006], [0.0124, 0.0015, 0.0068]]
+bind = "rigid"
+material = "eye"
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval_8", scale = [0.0024, 0.0024], crease = 3 },
+  { t = 1.0, poly = "oval_8", scale = [0.0024, 0.0024], crease = 3 },
+]
+
+# --- materials ------------------------------------------------------------
+
+[materials.shell]
+base = "#4A2418"
+roughness = 0.28
+metallic = 0.0
+
+[materials.leg]
+base = "#2B1710"
+roughness = 0.4
+
+[materials.eye]
+base = "#16110F"
+roughness = 0.15

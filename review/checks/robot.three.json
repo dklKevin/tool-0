@@ -1,0 +1,93 @@
+{
+  "ok": true,
+  "three": "r187",
+  "meshes": 7,
+  "vertices": 10702,
+  "triangles": 17152,
+  "uv_sets": 1,
+  "seam_vertices": 4072,
+  "bones": 16,
+  "max_influences": 1,
+  "materials": [
+    {
+      "name": "accent",
+      "color": "#e0473a",
+      "roughness": 0.4,
+      "texture": "none"
+    },
+    {
+      "name": "cream",
+      "color": "#efe6d2",
+      "roughness": 0.5,
+      "texture": "none"
+    },
+    {
+      "name": "glow",
+      "color": "#7ff3ff",
+      "roughness": 0.2,
+      "texture": "none"
+    },
+    {
+      "name": "metal",
+      "color": "#b8bec6",
+      "roughness": 0.35,
+      "texture": "none"
+    },
+    {
+      "name": "paint",
+      "color": "#e8743b",
+      "roughness": 0.45,
+      "texture": "none"
+    },
+    {
+      "name": "rubber",
+      "color": "#3b3f47",
+      "roughness": 0.85,
+      "texture": "none"
+    },
+    {
+      "name": "visor",
+      "color": "#18222e",
+      "roughness": 0.12,
+      "texture": "none"
+    }
+  ],
+  "size_m": [
+    0.4872,
+    0.6985,
+    0.2826
+  ],
+  "rest_error_m": 0,
+  "bind_offset_error_m": 2.503395080122317e-8,
+  "authored_pose": {
+    "bones_posed": 9,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.2427,
+    "stretch": [
+      1,
+      1
+    ]
+  },
+  "move": {
+    "bone": "hand_l",
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.1173,
+    "stretch": [
+      1,
+      1
+    ]
+  },
+  "bend": {
+    "joints": 13,
+    "degrees_each": 20,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.1417,
+    "stretch": [
+      1,
+      1
+    ]
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "ok": true,
+  "three": "r187",
+  "meshes": 4,
+  "vertices": 9732,
+  "triangles": 17024,
+  "uv_sets": 1,
+  "seam_vertices": 2300,
+  "bones": 34,
+  "max_influences": 4,
+  "materials": [
+    {
+      "name": "eye",
+      "color": "#e3a72f",
+      "roughness": 0.2,
+      "texture": "none"
+    },
+    {
+      "name": "mouth",
+      "color": "#b65a5e",
+      "roughness": 0.6,
+      "texture": "none"
+    },
+    {
+      "name": "pupil",
+      "color": "#16120f",
+      "roughness": 0.15,
+      "texture": "none"
+    },
+    {
+      "name": "skin",
+      "color": "#5fa04e",
+      "roughness": 0.55,
+      "texture": "none"
+    }
+  ],
+  "size_m": [
+    0.2732,
+    0.1143,
+    0.7986
+  ],
+  "rest_error_m": 1.1381282732002139e-8,
+  "bind_offset_error_m": 1.8523911522027827e-8,
+  "authored_pose": {
+    "bones_posed": 0,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0,
+    "stretch": [
+      1,
+      1
+    ]
+  },
+  "move": {
+    "bone": "elbow_r",
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.1076,
+    "stretch": [
+      0.305,
+      3.726
+    ]
+  },
+  "bend": {
+    "joints": 31,
+    "degrees_each": 20,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.3625,
+    "stretch": [
+      0.585,
+      1.486
+    ]
+  }
+}

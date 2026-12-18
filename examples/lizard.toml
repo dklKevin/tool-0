@@ -1,0 +1,271 @@
+# Level 6: a stylized lizard. A soft body from the tail's tip through the
+# hips to the snout, bending at the shoulders and hips; paws of five toes; a
+# springy tail; a jaw that opens; and eyes.
+# Section t values come from fractions along each bone, computed by a helper
+# script, as for the snake and the beetle.
+
+[meta]
+name = "lizard"
+target_height_m = 0.113
+tri_budget = 30000
+subdivisions = 1
+
+[[skeleton.joints]]
+id = "pelvis"
+parent = "root"
+pos = [0.0, 0.072, -0.04]
+
+[[skeleton.joints]]
+id = "tail1"
+parent = "pelvis"
+pos = [0.0, -0.006, -0.07]
+spring = { stiffness = 0.8, drag = 0.35 }
+
+[[skeleton.joints]]
+id = "tail2"
+parent = "tail1"
+pos = [0.0, -0.011, -0.08]
+
+[[skeleton.joints]]
+id = "tail3"
+parent = "tail2"
+pos = [0.0, -0.013, -0.08]
+
+[[skeleton.joints]]
+id = "tail4"
+parent = "tail3"
+pos = [0.0, -0.012, -0.08]
+
+[[skeleton.joints]]
+id = "tail5"
+parent = "tail4"
+pos = [0.0, -0.01, -0.08]
+
+[[skeleton.joints]]
+id = "tail6"
+parent = "tail5"
+pos = [0.0, -0.006, -0.07]
+
+[[skeleton.joints]]
+id = "spine"
+parent = "pelvis"
+pos = [0.0, 0.006, 0.08]
+
+[[skeleton.joints]]
+id = "chest"
+parent = "spine"
+pos = [0.0, 0.0, 0.08]
+
+[[skeleton.joints]]
+id = "neck"
+parent = "chest"
+pos = [0.0, 0.005, 0.055]
+
+[[skeleton.joints]]
+id = "head"
+parent = "neck"
+pos = [0.0, 0.009, 0.035]
+
+[[skeleton.joints]]
+id = "snout"
+parent = "head"
+pos = [0.0, -0.008, 0.09]
+
+[[skeleton.joints]]
+id = "jaw"
+parent = "head"
+pos = [0.0, -0.016, 0.002]
+
+[[skeleton.joints]]
+id = "shoulder_l"
+parent = "chest"
+pos = [0.03, -0.012, 0.005]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "elbow_l"
+parent = "shoulder_l"
+pos = [0.045, -0.004, 0.005]
+twist = 1
+
+[[skeleton.joints]]
+id = "wrist_l"
+parent = "elbow_l"
+pos = [0.01, -0.048, 0.01]
+
+[[skeleton.joints]]
+id = "hand_l"
+parent = "wrist_l"
+pos = [0.013, -0.008, 0.025]
+
+[[skeleton.joints]]
+id = "hip_l"
+parent = "pelvis"
+pos = [0.03, -0.01, 0.0]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "knee_l"
+parent = "hip_l"
+pos = [0.052, -0.004, 0.01]
+twist = 1
+
+[[skeleton.joints]]
+id = "ankle_l"
+parent = "knee_l"
+pos = [0.012, -0.045, -0.015]
+
+[[skeleton.joints]]
+id = "foot_l"
+parent = "ankle_l"
+pos = [0.02, -0.007, 0.023]
+
+[[parts]]
+id = "body"
+kind = "sweep"
+joints = ["tail6", "tail5", "tail4", "tail3", "tail2", "tail1", "pelvis", "spine", "chest", "neck", "head", "snout"]
+bind = "smooth"
+material = "skin"
+sections = [
+  { t = 0.0, poly = "oval_24", scale = [0.003, 0.003] },
+  { t = 0.0436, poly = "oval_24", scale = [0.005, 0.005] },
+  { t = 0.1372, poly = "oval_24", scale = [0.008, 0.0075] },
+  { t = 0.2374, poly = "oval_24", scale = [0.011, 0.01] },
+  { t = 0.3379, poly = "oval_24", scale = [0.015, 0.013] },
+  { t = 0.4383, poly = "oval_24", scale = [0.019, 0.016] },
+  { t = 0.532, poly = "oval_24", scale = [0.025, 0.02] },
+  { t = 0.5756, poly = "oval_24", scale = [0.031, 0.024] },
+  { t = 0.6254, poly = "oval_24", scale = [0.036, 0.026] },
+  { t = 0.7149, poly = "oval_24", scale = [0.038, 0.027] },
+  { t = 0.7745, poly = "oval_24", scale = [0.034, 0.025] },
+  { t = 0.8156, poly = "oval_24", scale = [0.024, 0.02] },
+  { t = 0.8699, poly = "oval_24", scale = [0.026, 0.021] },
+  { t = 0.9215, poly = "oval_24", scale = [0.027, 0.019] },
+  { t = 0.972, poly = "oval_24", scale = [0.019, 0.013] },
+  { t = 1.0, poly = "oval_24", scale = [0.008, 0.006] },
+]
+
+[[parts]]
+id = "front_leg_l"
+kind = "sweep"
+joints = ["shoulder_l", "elbow_l", "wrist_l", "hand_l"]
+bind = "smooth"
+material = "skin"
+join = "body"
+mirror_x = true
+paw = { digits = 5, length = [0.011, 0.019, 0.018, 0.015, 0.010], spread = 80, curl = 25 }
+sections = [
+  { t = 0.0, poly = "oval_12", scale = [0.013, 0.013] },
+  { t = 0.1821, poly = "oval_12", scale = [0.0108, 0.0105] },
+  { t = 0.3643, poly = "oval_12", scale = [0.0094, 0.0092] },
+  { t = 0.5648, poly = "oval_12", scale = [0.0082, 0.008] },
+  { t = 0.7452, poly = "oval_12", scale = [0.0072, 0.007] },
+  { t = 0.8826, poly = "oval_12", scale = [0.009, 0.0052] },
+  { t = 1.0, poly = "oval_12", scale = [0.012, 0.0042] },
+]
+
+[[parts]]
+id = "hind_leg_l"
+kind = "sweep"
+joints = ["hip_l", "knee_l", "ankle_l", "foot_l"]
+bind = "smooth"
+material = "skin"
+join = "body"
+mirror_x = true
+paw = { digits = 5, length = [0.012, 0.024, 0.020, 0.016, 0.010], spread = 85, curl = 25 }
+sections = [
+  { t = 0.0, poly = "oval_12", scale = [0.016, 0.016] },
+  { t = 0.1992, poly = "oval_12", scale = [0.0132, 0.013] },
+  { t = 0.3984, poly = "oval_12", scale = [0.0108, 0.0106] },
+  { t = 0.5819, poly = "oval_12", scale = [0.0092, 0.009] },
+  { t = 0.7471, poly = "oval_12", scale = [0.0078, 0.0076] },
+  { t = 0.8827, poly = "oval_12", scale = [0.0098, 0.0056] },
+  { t = 1.0, poly = "oval_12", scale = [0.013, 0.0044] },
+]
+
+# The lower jaw: a rigid shell that hangs under the head, so the mouth
+# reads as a line along each side.
+[[parts]]
+id = "jaw"
+kind = "sweep"
+joints = ["jaw"]
+path = [[0.0, -0.006, -0.004], [0.0, -0.0065, 0.045], [0.0, -0.004, 0.08]]
+bind = "rigid"
+material = "skin"
+sections = [
+  { t = 0.0, poly = "oval_16", scale = [0.017, 0.0075] },
+  { t = 0.5, poly = "oval_16", scale = [0.0205, 0.008] },
+  { t = 0.85, poly = "oval_16", scale = [0.0125, 0.0055] },
+  { t = 1.0, poly = "oval_16", scale = [0.004, 0.003] },
+]
+
+# The mouth's floor and roof, hidden until the jaw opens.
+[[parts]]
+id = "tongue"
+kind = "sweep"
+joints = ["jaw"]
+path = [[0.0, 0.0005, 0.002], [0.0, 0.0, 0.065]]
+bind = "rigid"
+material = "mouth"
+sections = [
+  { t = 0.0, poly = "oval_12", scale = [0.013, 0.0025] },
+  { t = 0.7, poly = "oval_12", scale = [0.012, 0.0025] },
+  { t = 1.0, poly = "oval_12", scale = [0.006, 0.002] },
+]
+
+[[parts]]
+id = "palate"
+kind = "sweep"
+joints = ["head"]
+path = [[0.0, -0.0215, 0.006], [0.0, -0.019, 0.068]]
+bind = "rigid"
+material = "mouth"
+sections = [
+  { t = 0.0, poly = "oval_12", scale = [0.017, 0.002] },
+  { t = 0.7, poly = "oval_12", scale = [0.014, 0.002] },
+  { t = 1.0, poly = "oval_12", scale = [0.007, 0.0015] },
+]
+
+[[parts]]
+id = "eye_l"
+kind = "sweep"
+joints = ["head"]
+path = [[0.0185, 0.004, 0.025], [0.0195, 0.016, 0.026]]
+bind = "rigid"
+material = "eye"
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval_12", scale = [0.004, 0.004] },
+  { t = 0.25, poly = "oval_12", scale = [0.0075, 0.0075] },
+  { t = 0.75, poly = "oval_12", scale = [0.0075, 0.0075] },
+  { t = 1.0, poly = "oval_12", scale = [0.004, 0.004] },
+]
+
+[[parts]]
+id = "pupil_l"
+kind = "sweep"
+joints = ["head"]
+path = [[0.022, 0.0105, 0.0262], [0.0272, 0.0125, 0.0262]]
+bind = "rigid"
+material = "pupil"
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval_12", scale = [0.0034, 0.0034] },
+  { t = 1.0, poly = "oval_12", scale = [0.0034, 0.0034] },
+]
+
+[materials.skin]
+base = "#5FA04E"
+roughness = 0.55
+
+[materials.eye]
+base = "#E3A72F"
+roughness = 0.2
+
+[materials.pupil]
+base = "#16120F"
+roughness = 0.15
+
+[materials.mouth]
+base = "#B65A5E"
+roughness = 0.6

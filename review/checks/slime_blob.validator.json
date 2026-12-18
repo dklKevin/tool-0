@@ -1,0 +1,35 @@
+{
+  "file": "examples/slime_blob.glb",
+  "validator": "2.0.0-dev.3.10",
+  "errors": 0,
+  "warnings": 0,
+  "infos": 1,
+  "hints": 0,
+  "messages": [
+    "INFO UNUSED_OBJECT /meshes/0/primitives/0/attributes/TEXCOORD_0 This object may be unused."
+  ],
+  "info": {
+    "version": "2.0",
+    "generator": "tool-0 0.1.0",
+    "resources": [
+      {
+        "pointer": "/buffers/0",
+        "mimeType": "application/gltf-buffer",
+        "storage": "glb",
+        "byteLength": 156124
+      }
+    ],
+    "animationCount": 0,
+    "materialCount": 1,
+    "hasMorphTargets": false,
+    "hasSkins": true,
+    "hasTextures": false,
+    "hasDefaultScene": true,
+    "drawCallCount": 1,
+    "totalVertexCount": 2467,
+    "totalTriangleCount": 4608,
+    "maxUVs": 1,
+    "maxInfluences": 4,
+    "maxAttributes": 5
+  }
+}
