@@ -14,7 +14,7 @@ use std::f64::consts::PI;
 
 use glam::{DQuat, DVec2, DVec3};
 
-use crate::file::{BindMode, Joint, Part, Sheet};
+use crate::file::{BindMode, Joint, Part, Shell, Sheet};
 
 /// UV layout. A sweep's side fills the texture from `SIDE_V0` to 1 in V
 /// (U runs once round the ring, V along the spine); its two end caps are
@@ -37,6 +37,15 @@ pub mod uv {
     }
 }
 
+/// How many joints a hand may make that a cage vertex can carry a share
+/// of: a mitten uses two (fingers, thumb); a hand of fingers three for the
+/// thumb and three for each of up to four fingers.
+pub const HAND_CHANNELS: usize = 15;
+/// A cage vertex's share of each of its hand's joints, by channel.
+pub type Share = [f64; HAND_CHANNELS];
+/// No share of any hand joint.
+pub const NO_SHARE: Share = [0.0; HAND_CHANNELS];
+
 /// A closed polygon cage, faces counter-clockwise seen from outside.
 #[derive(Debug, Clone)]
 pub struct Cage {
@@ -53,6 +62,12 @@ pub struct Cage {
     /// host) and each face; empty when one part built everything.
     pub owner: Vec<u32>,
     pub face_owner: Vec<u32>,
+    /// Each vertex's share of its hand's joints; empty when no vertex has
+    /// any.
+    pub hand: Vec<Share>,
+    /// Each face's material where it is not its owner's, such as a socket's
+    /// eyelids in the host's skin; empty when every face takes its owner's.
+    pub face_material: Vec<Option<usize>>,
 }
 
 /// A cage under construction: vertices with their spine distance, faces
@@ -64,18 +79,38 @@ pub(crate) struct Builder {
     pub faces: Vec<Vec<u32>>,
     pub corner_uvs: Vec<DVec2>,
     pub creases: Vec<(u32, u32, f64)>,
+    /// Each vertex's share of its hand's joints.
+    pub hand: Vec<Share>,
+    /// Each face's material where it is not its owner's.
+    pub face_material: Vec<Option<usize>>,
 }
 
 impl Builder {
     pub fn vertex(&mut self, p: DVec3, s: f64) -> u32 {
+        self.vertex_hand(p, s, NO_SHARE)
+    }
+
+    /// A vertex with a share of its hand's joints.
+    pub fn vertex_hand(&mut self, p: DVec3, s: f64, hand: Share) -> u32 {
         self.positions.push(p);
         self.spine_s.push(s);
+        self.hand.push(hand);
         (self.positions.len() - 1) as u32
     }
 
     pub fn face(&mut self, verts: Vec<u32>, uvs: impl IntoIterator<Item = DVec2>) {
         self.faces.push(verts);
+        self.face_material.push(None);
         self.corner_uvs.extend(uvs);
+    }
+
+    /// Like [`Self::band`], but the faces take `material`.
+    pub fn band_in(&mut self, a: &[u32], b: &[u32], va: f64, vb: f64, material: Option<usize>) {
+        let first = self.faces.len();
+        self.band(a, b, va, vb);
+        for m in &mut self.face_material[first..] {
+            *m = material;
+        }
     }
 
     /// Quads joining ring `a` to ring `b`, corner for corner, with U running
@@ -124,13 +159,20 @@ pub struct Spine {
     dist: Vec<f64>,
     dirs: Vec<DVec3>,
     across: Vec<DVec3>,
-    /// +1 or -1: the sign that turns `depth` toward up.
+    /// +1 or -1: the sign that turns `depth` toward up, or toward forward
+    /// on an upright spine.
     up_sign: f64,
 }
 
 impl Spine {
     /// The spine through `points`, a sweep's [`Part::spine`].
     pub fn new(points: &[DVec3]) -> Self {
+        Self::with_across(points, None)
+    }
+
+    /// Like [`Self::new`], with the first ring's across direction given
+    /// (made square to the spine) instead of chosen from the world axes.
+    pub fn with_across(points: &[DVec3], across0: Option<DVec3>) -> Self {
         let points = points.to_vec();
         let mut dist = vec![0.0];
         for w in points.windows(2) {
@@ -139,17 +181,24 @@ impl Spine {
         }
         let dirs: Vec<DVec3> = points.windows(2).map(|w| (w[1] - w[0]).normalize()).collect();
         let d0 = dirs[0];
-        let reference = if d0.x.abs() < 0.9 { DVec3::X } else { DVec3::Z };
+        let reference = across0
+            .filter(|a| a.cross(d0).length() > 1e-6)
+            .unwrap_or(if d0.x.abs() < 0.9 { DVec3::X } else { DVec3::Z });
         let mut across = vec![(reference - d0 * reference.dot(d0)).normalize()];
         for k in 1..dirs.len() {
             let a = DQuat::from_rotation_arc(dirs[k - 1], dirs[k]) * across[k - 1];
             across.push((a - dirs[k] * a.dot(dirs[k])).normalize());
         }
-        // Up is world +Y where the spine allows, else forward (+Z).
+        // Up is world +Y for a spine that runs more level than upright. On
+        // an upright spine "up" would point down its own length, so it is
+        // forward (+Z) instead; a slight lean must not flip it to the back.
         let depth0 = d0.cross(across[0]);
-        let up_sign = if depth0.y.abs() > 1e-9 {
+        let upright = d0.y.abs() >= std::f64::consts::FRAC_1_SQRT_2;
+        let up_sign = if !upright && depth0.y.abs() > 1e-9 {
             depth0.y.signum()
-        } else if depth0.z >= 0.0 {
+        } else if depth0.z.abs() > 1e-9 {
+            depth0.z.signum()
+        } else if depth0.y >= 0.0 {
             1.0
         } else {
             -1.0
@@ -219,7 +268,8 @@ impl Spine {
     }
 
     /// The unit direction `angle_deg` round the spine at `frame`: 0 is
-    /// `across` (the character's left), 90 is up.
+    /// `across` (the character's left), 90 is up, or forward (+Z) on a spine
+    /// that starts closer to upright than level.
     pub fn direction(&self, frame: &Frame, angle_deg: f64) -> DVec3 {
         let a = angle_deg.to_radians();
         frame.across * a.cos() + frame.depth * (self.up_sign * a.sin())
@@ -246,17 +296,36 @@ pub fn segment_gaps(part: &Part, distances: &[f64]) -> Vec<f64> {
     gaps
 }
 
+/// Distance between an `oval` part's rings, in metres: the spacing of the
+/// corners round its widest section, so its quads come out about square.
+pub(crate) fn ring_step(part: &Part) -> f64 {
+    let n = part.sections[0].poly.sides() as f64;
+    part.sections
+        .iter()
+        .map(|s| {
+            // Ramanujan's perimeter of an ellipse.
+            let [a, b] = s.scale;
+            PI * (3.0 * (a + b) - ((3.0 * a + b) * (a + 3.0 * b)).sqrt())
+        })
+        .fold(0.0, f64::max)
+        / n
+}
+
 /// Spine positions (0 to 1) of the rings to build.
 ///
 /// Always one ring per section. A `chain`-bound part also gets a ring at
 /// every joint and halfway along every bone, so it has geometry where it
 /// bends. A `segments`-bound part gets a ring at every inner joint and at
-/// each edge of the zone where it bends.
+/// each edge of the zone where it bends. An `oval` part gets more rings
+/// between those, [`ring_step`] apart, except close to an inner joint where
+/// its spine bends: there a ring square to one bone would cross the ring
+/// at the joint on the inside of the bend.
 pub(crate) fn ring_ts(part: &Part, distances: &[f64]) -> Vec<f64> {
     let total = *distances.last().unwrap();
     let first = part.sections[0].t;
     let last = part.sections[part.sections.len() - 1].t;
     let mut ts: Vec<f64> = part.sections.iter().map(|s| s.t).collect();
+    ts.extend(part.rings.iter().copied());
     if matches!(part.bind, BindMode::Chain | BindMode::Smooth) {
         for k in 0..distances.len() {
             ts.push(distances[k] / total);
@@ -274,11 +343,86 @@ pub(crate) fn ring_ts(part: &Part, distances: &[f64]) -> Vec<f64> {
     ts.retain(|t| *t >= first - 1e-12 && *t <= last + 1e-12);
     ts.sort_by(f64::total_cmp);
     ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    ts
+    if !part.auto || ts.len() < 2 || part.spine.len() != distances.len() {
+        return ts;
+    }
+    if let Some(tol) = part.thin {
+        return thin_rings(part, distances, ts, tol);
+    }
+    let step = ring_step(part);
+    // Each bent inner joint keeps clear the distance a ring of its size,
+    // turned half the bend, reaches along the spine, and a little more.
+    let mut clear: Vec<(f64, f64)> = Vec::new();
+    for k in 1..distances.len().saturating_sub(1) {
+        let a = (part.spine[k] - part.spine[k - 1]).normalize();
+        let b = (part.spine[k + 1] - part.spine[k]).normalize();
+        let tan_half = a.cross(b).length() / (1.0 + a.dot(b)).max(1e-9);
+        if tan_half > 1e-3 {
+            let [sx, sy] = scale_at(part, distances[k] / total);
+            clear.push((distances[k], sx.max(sy) * tan_half + 0.25 * step));
+        }
+    }
+    let mut out = vec![ts[0]];
+    for w in ts.windows(2) {
+        let pieces = ((w[1] - w[0]) * total / step).ceil().max(1.0) as usize;
+        for j in 1..pieces {
+            let t = w[0] + (w[1] - w[0]) * j as f64 / pieces as f64;
+            if !clear.iter().any(|&(d, half)| (t * total - d).abs() < half) {
+                out.push(t);
+            }
+        }
+        out.push(w[1]);
+    }
+    out
 }
 
-/// A sweep's section half-widths at `t`, interpolated linearly between
-/// sections and held at the end sections beyond them.
+/// A thin part's rings: its sections, a ring at each spine point and
+/// halfway along each stretch (where it bends, and to bend with its
+/// bones), and more between any two where its smooth sections stray more
+/// than `tol` from a straight line between them.
+fn thin_rings(part: &Part, distances: &[f64], mut ts: Vec<f64>, tol: f64) -> Vec<f64> {
+    let total = *distances.last().unwrap();
+    let first = part.sections[0].t;
+    let last = part.sections[part.sections.len() - 1].t;
+    for k in 0..distances.len() {
+        ts.push(distances[k] / total);
+        if k + 1 < distances.len() {
+            ts.push(0.5 * (distances[k] + distances[k + 1]) / total);
+        }
+    }
+    ts.retain(|t| *t >= first - 1e-12 && *t <= last + 1e-12);
+    ts.sort_by(f64::total_cmp);
+    ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    // Halve any gap the smooth sections stray across, until none does.
+    let strays = |a: f64, b: f64| {
+        let (sa, sb) = (scale_at(part, a), scale_at(part, b));
+        (1..THIN_SAMPLES).any(|j| {
+            let f = j as f64 / THIN_SAMPLES as f64;
+            let s = scale_at(part, a + (b - a) * f);
+            (0..2).any(|k| (s[k] - (sa[k] + (sb[k] - sa[k]) * f)).abs() > tol)
+        })
+    };
+    let mut out = vec![ts[0]];
+    let mut stack: Vec<(f64, f64)> = ts.windows(2).rev().map(|w| (w[0], w[1])).collect();
+    while let Some((a, b)) = stack.pop() {
+        if (b - a) * total > 2.0 * tol && strays(a, b) {
+            let m = 0.5 * (a + b);
+            stack.push((m, b));
+            stack.push((a, m));
+        } else {
+            out.push(b);
+        }
+    }
+    out
+}
+
+/// Samples along each gap of a thin part checked against the tolerance.
+const THIN_SAMPLES: usize = 8;
+
+/// A sweep's section half-widths at `t`, held at the end sections beyond
+/// them. Between sections they run in straight lines, or, on an `oval`
+/// part, along a smooth curve that never overshoots (monotone cubic,
+/// Fritsch and Carlson 1980), so its many rings show no kink at a section.
 pub(crate) fn scale_at(part: &Part, t: f64) -> [f64; 2] {
     let s = &part.sections;
     let k = s
@@ -287,10 +431,51 @@ pub(crate) fn scale_at(part: &Part, t: f64) -> [f64; 2] {
         .unwrap_or(s.len() - 2);
     let (a, b) = (s[k], s[k + 1]);
     let u = ((t - a.t) / (b.t - a.t)).clamp(0.0, 1.0);
-    [
-        a.scale[0] + (b.scale[0] - a.scale[0]) * u,
-        a.scale[1] + (b.scale[1] - a.scale[1]) * u,
-    ]
+    if !part.auto || s.len() < 3 {
+        return [
+            a.scale[0] + (b.scale[0] - a.scale[0]) * u,
+            a.scale[1] + (b.scale[1] - a.scale[1]) * u,
+        ];
+    }
+    let h = b.t - a.t;
+    let (u2, u3) = (u * u, u * u * u);
+    let (h00, h10, h01, h11) = (2.0 * u3 - 3.0 * u2 + 1.0, u3 - 2.0 * u2 + u, -2.0 * u3 + 3.0 * u2, u3 - u2);
+    [0, 1].map(|c| {
+        let (m0, m1) = (pchip_slope(s, k, c), pchip_slope(s, k + 1, c));
+        h00 * a.scale[c] + h10 * h * m0 + h01 * b.scale[c] + h11 * h * m1
+    })
+}
+
+/// The slope of half-width `c` at section `k` for [`scale_at`]'s smooth
+/// curve: 0 at a peak or dip, a weighted harmonic mean of the slopes on
+/// either side elsewhere, and a one-sided estimate kept from overshooting
+/// at the first and last section.
+fn pchip_slope(s: &[crate::file::Section], k: usize, c: usize) -> f64 {
+    let n = s.len();
+    let h = |i: usize| s[i + 1].t - s[i].t;
+    let d = |i: usize| (s[i + 1].scale[c] - s[i].scale[c]) / h(i);
+    let end = |h0: f64, h1: f64, d0: f64, d1: f64| {
+        let m = ((2.0 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+        if m * d0 <= 0.0 {
+            0.0
+        } else if d0 * d1 < 0.0 && m.abs() > 3.0 * d0.abs() {
+            3.0 * d0
+        } else {
+            m
+        }
+    };
+    if k == 0 {
+        return end(h(0), h(1), d(0), d(1));
+    }
+    if k == n - 1 {
+        return end(h(n - 2), h(n - 3), d(n - 2), d(n - 3));
+    }
+    let (d0, d1) = (d(k - 1), d(k));
+    if d0 * d1 <= 0.0 {
+        return 0.0;
+    }
+    let (w1, w2) = (2.0 * h(k) + h(k - 1), h(k) + 2.0 * h(k - 1));
+    (w1 + w2) / (w1 / d0 + w2 / d1)
 }
 
 /// Builds the cage of a `sweep` part.
@@ -300,7 +485,7 @@ pub(crate) fn scale_at(part: &Part, t: f64) -> [f64; 2] {
 /// [`crate::file::Poly`]). A section's crease sharpens the ring of edges
 /// round it; `corner_crease` sharpens the edges along a `rect`'s corners.
 pub fn sweep(part: &Part) -> Cage {
-    let spine = Spine::new(&part.spine);
+    let spine = Spine::with_across(&part.spine, part.across);
     let total = spine.total();
     let poly = part.sections[0].poly;
     let sides = poly.sides();
@@ -346,12 +531,16 @@ pub fn sweep(part: &Part) -> Cage {
     faces.push((0..n).rev().collect());
     corner_uvs.extend((0..n).rev().map(|i| disc(uv::CAP_START, i)));
     let last = (rings as u32 - 1) * n;
+    let hand = vec![NO_SHARE; positions.len()];
+    let face_material = vec![None; faces.len()];
     let mut b = Builder {
         positions,
         spine_s,
         faces,
         corner_uvs,
         creases: Vec::new(),
+        hand,
+        face_material,
     };
     let ring: Vec<u32> = (last..last + n).collect();
     crate::ends::close(&mut b, &ring, part.end, &spine, ts[rings - 1], scale_at(part, ts[rings - 1]));
@@ -360,10 +549,12 @@ pub fn sweep(part: &Part) -> Cage {
         spine_s,
         faces,
         corner_uvs,
+        creases: end_creases,
+        hand,
         ..
     } = b;
 
-    let mut creases = Vec::new();
+    let mut creases = end_creases;
     for section in part.sections.iter().filter(|s| s.crease > 0.0) {
         if let Some(r) = ts.iter().position(|t| (t - section.t).abs() < 2e-9) {
             let r = r as u32;
@@ -376,6 +567,7 @@ pub fn sweep(part: &Part) -> Cage {
         }
     }
 
+    let hand = if hand.iter().any(|h| h.iter().any(|&x| x > 0.0)) { hand } else { Vec::new() };
     Cage {
         positions,
         faces,
@@ -384,6 +576,8 @@ pub fn sweep(part: &Part) -> Cage {
         creases,
         owner: Vec::new(),
         face_owner: Vec::new(),
+        hand,
+        face_material: Vec::new(),
     }
 }
 
@@ -527,6 +721,231 @@ pub fn sheet(sheet: &Sheet, host: &Part) -> Cage {
         creases: Vec::new(),
         owner: Vec::new(),
         face_owner: Vec::new(),
+        hand: Vec::new(),
+        face_material: Vec::new(),
+    }
+}
+
+/// A point on an oval sweep's cage surface: `t` along its spine and `phi`
+/// round its rings in the corners' terms (corner `i` of `n` at `2πi / n`).
+pub fn surface_at(part: &Part, spine: &Spine, t: f64, phi: f64) -> DVec3 {
+    let f = spine.frame(t);
+    let [sx, sy] = scale_at(part, t);
+    f.centre + f.across * (phi.cos() * sx) + f.depth * (phi.sin() * sy)
+}
+
+/// The corner angle `phi` (see [`surface_at`]) at `t` of the direction
+/// `angle_deg` round the spine: 0 the character's left, 90 up.
+pub fn phi_of(part: &Part, spine: &Spine, t: f64, angle_deg: f64) -> f64 {
+    let f = spine.frame(t);
+    let d = spine.direction(&f, angle_deg);
+    let [sx, sy] = scale_at(part, t);
+    (d.dot(f.depth) / sy).atan2(d.dot(f.across) / sx)
+}
+
+/// The outward unit normal of an oval sweep's cage surface at `t`, `phi`.
+pub fn surface_normal(part: &Part, spine: &Spine, t: f64, phi: f64) -> DVec3 {
+    let h = 1e-4;
+    let along = surface_at(part, spine, t + h, phi) - surface_at(part, spine, t - h, phi);
+    let round = surface_at(part, spine, t, phi + h) - surface_at(part, spine, t, phi - h);
+    let n = round.cross(along).normalize_or(DVec3::Y);
+    let out = surface_at(part, spine, t, phi) - spine.frame(t).centre;
+    if n.dot(out) < 0.0 { -n } else { n }
+}
+
+/// A ball's rings as a sweep: fraction along its spine and size against
+/// its widest ring. The rings sit at 20, 50, 90, 130 and 160 degrees of
+/// latitude, written out so no build computes them differently.
+const BALL_RINGS: [(f64, f64); 5] = [
+    (0.0, 0.342_020_14),
+    (0.157_979_86, 0.766_044_44),
+    (0.5, 1.0),
+    (0.842_020_14, 0.766_044_44),
+    (1.0, 0.342_020_14),
+];
+/// Half the length of a ball's spine against its widest ring: cos 20°.
+const BALL_HALF: f64 = 0.939_692_62;
+/// A ball's widest cage ring against the radius it should have once smooth:
+/// subdivision draws the cage in.
+pub(crate) const BALL_CAGE: f64 = 1.09;
+
+/// The point of triangle `a b c` nearest `p`, as weights on its corners
+/// that sum to 1 (Ericson, Real-Time Collision Detection, 5.1.5).
+pub fn closest_on_triangle(p: DVec3, a: DVec3, b: DVec3, c: DVec3) -> [f64; 3] {
+    let (ab, ac, ap) = (b - a, c - a, p - a);
+    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return [1.0, 0.0, 0.0];
+    }
+    let bp = p - b;
+    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return [0.0, 1.0, 0.0];
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let v = d1 / (d1 - d3);
+        return [1.0 - v, v, 0.0];
+    }
+    let cp = p - c;
+    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return [0.0, 0.0, 1.0];
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let w = d2 / (d2 - d6);
+        return [1.0 - w, 0.0, w];
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return [0.0, 1.0 - w, w];
+    }
+    let denom = 1.0 / (va + vb + vc);
+    let (v, w) = (vb * denom, vc * denom);
+    [1.0 - v - w, v, w]
+}
+
+/// The spine and sections of a sweep that smooths to a ball of radius `r`
+/// round `centre`, its spine along `axis`.
+pub fn ball(centre: DVec3, axis: DVec3, r: f64) -> (Vec<DVec3>, Vec<crate::file::Section>) {
+    ball_with(centre, axis, r, 12)
+}
+
+/// Like [`ball`], with `sides` corners round each ring.
+pub fn ball_with(centre: DVec3, axis: DVec3, r: f64, sides: usize) -> (Vec<DVec3>, Vec<crate::file::Section>) {
+    let rc = r * BALL_CAGE;
+    let a = axis.normalize() * (rc * BALL_HALF);
+    let sections = BALL_RINGS
+        .iter()
+        .map(|&(t, size)| crate::file::Section {
+            t,
+            poly: crate::file::Poly::Oval(sides),
+            scale: [rc * size, rc * size],
+            crease: 0.0,
+        })
+        .collect();
+    (vec![centre - a, centre + a], sections)
+}
+
+/// Builds the cage of an `offset_shell`: a slab over a region of its host,
+/// `offset` off the host's smooth surface and `thickness` thick.
+///
+/// The region is a grid, columns round the host and rows along it, about
+/// square and about as fine as the host's own corners. Each grid point sits
+/// on the host's surface (its cage drawn in to where subdivision takes it),
+/// lifted along the surface normal. The inside and outside are the grid
+/// turned in and out, joined by a rim round the outline; `rim_crease`
+/// sharpens both outlines.
+pub fn shell(shell: &Shell, host: &Part) -> Cage {
+    let spine = Spine::new(&host.spine);
+    let total = spine.total();
+    let sides = host.sections[0].poly.sides();
+    // How far subdivision draws an oval ring in at its corners.
+    let shrink = (2.0 + (2.0 * PI / sides as f64).cos()) / 3.0;
+    let [t0, t1] = shell.t;
+    let [a0, a1] = shell.angle_deg;
+    let columns = ((a1 - a0) / 360.0 * sides as f64).ceil().max(2.0) as usize;
+    let tm = 0.5 * (t0 + t1);
+    let point = |t: f64, a: f64| -> (DVec3, DVec3) {
+        let phi = phi_of(host, &spine, t, a);
+        let centre = spine.frame(t).centre;
+        let p = centre + (surface_at(host, &spine, t, phi) - centre) * shrink;
+        (p, surface_normal(host, &spine, t, phi))
+    };
+    let around: f64 = (0..columns)
+        .map(|c| {
+            let a = |c: usize| a0 + (a1 - a0) * c as f64 / columns as f64;
+            point(tm, a(c)).0.distance(point(tm, a(c + 1)).0)
+        })
+        .sum();
+    let cell = around / columns as f64;
+    let rows = (((t1 - t0) * total / cell).round() as usize).max(1);
+
+    // Grid points, outside first then inside, row by row along the host.
+    let (cn, rn) = (columns + 1, rows + 1);
+    let mut outside = Vec::with_capacity(cn * rn);
+    let mut inside = Vec::with_capacity(cn * rn);
+    let mut spine_s = Vec::with_capacity(2 * cn * rn);
+    for r in 0..rn {
+        let t = t0 + (t1 - t0) * r as f64 / rows as f64;
+        for c in 0..cn {
+            let a = a0 + (a1 - a0) * c as f64 / columns as f64;
+            let (p, n) = point(t, a);
+            inside.push(p + n * shell.offset);
+            outside.push(p + n * (shell.offset + shell.thickness));
+            spine_s.push(t * total);
+        }
+    }
+    spine_s.extend_from_within(..);
+    let flip = (cn * rn) as u32;
+    let mut positions = outside;
+    positions.extend(inside);
+
+    let at = |r: usize, c: usize| (r * cn + c) as u32;
+    let uv_of = |r: usize, c: usize, inner: bool| {
+        let u = 0.5 * c as f64 / columns as f64;
+        DVec2::new(if inner { 1.0 - u } else { u }, uv::side_v(r as f64 / rows as f64))
+    };
+    let mut faces: Vec<Vec<u32>> = Vec::new();
+    let mut corner_uvs = Vec::new();
+    for r in 0..rows {
+        for c in 0..columns {
+            let quad = [(r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c)];
+            faces.push(quad.iter().map(|&(r, c)| at(r, c)).collect());
+            corner_uvs.extend(quad.iter().map(|&(r, c)| uv_of(r, c, false)));
+            faces.push(quad.iter().rev().map(|&(r, c)| flip + at(r, c)).collect());
+            corner_uvs.extend(quad.iter().rev().map(|&(r, c)| uv_of(r, c, true)));
+        }
+    }
+
+    // The outline, walked round the outside grid: along the first row,
+    // up the last column, back along the last row, down the first column.
+    let mut outline: Vec<u32> = (0..columns).map(|c| at(0, c)).collect();
+    outline.extend((0..rows).map(|r| at(r, columns)));
+    outline.extend((1..=columns).rev().map(|c| at(rows, c)));
+    outline.extend((1..=rows).rev().map(|r| at(r, 0)));
+    let k = outline.len();
+    let (v_out, v_in) = uv::RIM_V;
+    let mut creases = Vec::new();
+    for i in 0..k {
+        let (a, b) = (outline[i], outline[(i + 1) % k]);
+        let (u0, u1) = (i as f64 / k as f64, (i + 1) as f64 / k as f64);
+        faces.push(vec![b, a, flip + a, flip + b]);
+        corner_uvs.extend([
+            DVec2::new(u1, v_out),
+            DVec2::new(u0, v_out),
+            DVec2::new(u0, v_in),
+            DVec2::new(u1, v_in),
+        ]);
+        if shell.rim_crease > 0.0 {
+            creases.push((a, b, shell.rim_crease));
+            creases.push((flip + a, flip + b, shell.rim_crease));
+        }
+    }
+
+    // The angles may turn either way round the host; face the slab outward.
+    if signed_volume(&positions, &faces) < 0.0 {
+        let mut corner = 0;
+        for f in &mut faces {
+            let len = f.len();
+            f.reverse();
+            corner_uvs[corner..corner + len].reverse();
+            corner += len;
+        }
+    }
+
+    Cage {
+        positions,
+        faces,
+        corner_uvs,
+        spine_s,
+        creases,
+        owner: Vec::new(),
+        face_owner: Vec::new(),
+        hand: Vec::new(),
+        face_material: Vec::new(),
     }
 }
 
@@ -601,12 +1020,113 @@ mod tests {
             sections: vec![sec(0.0, 0.05), sec(0.5, 0.08), sec(1.0, 0.02)],
             corner_crease: 0.0,
             sheet: None,
+            shell: None,
             material: 0,
             bind,
             mirror: false,
             join: None,
+            join_at: crate::file::JoinAt::Side,
             end: crate::file::End::Cap,
+            hand_bones: Vec::new(),
+            auto: false,
+            thin: None,
+            rings: Vec::new(),
+            across: None,
+            strap: None,
+            cloth: None,
+            plume: None,
         }
+    }
+
+    #[test]
+    fn a_thin_part_gets_rings_only_where_its_shape_needs_them() {
+        let js = bent();
+        let mut p = part(&js, (1..7).collect(), BindMode::Chain);
+        p.auto = true;
+        let spine = Spine::new(&p.spine);
+        let dense = ring_ts(&p, spine.distances());
+        let tol = 1e-3;
+        p.thin = Some(tol);
+        let ts = ring_ts(&p, spine.distances());
+        assert!(ts.len() < dense.len(), "{} vs {}", ts.len(), dense.len());
+        // Every joint, every stretch's middle and every section keeps a ring.
+        let total = spine.total();
+        let d = spine.distances();
+        let must = d.iter().map(|x| x / total).chain(d.windows(2).map(|w| 0.5 * (w[0] + w[1]) / total)).chain(p.sections.iter().map(|s| s.t));
+        for t in must {
+            assert!(ts.iter().any(|u| (t - u).abs() < 1e-9), "no ring at {t}");
+        }
+        // Between rings, the sections stray from a straight line by at most
+        // the tolerance.
+        for w in ts.windows(2) {
+            let (a, b) = (scale_at(&p, w[0]), scale_at(&p, w[1]));
+            for j in 1..8 {
+                let f = j as f64 / 8.0;
+                let s = scale_at(&p, w[0] + (w[1] - w[0]) * f);
+                assert!((s[0] - (a[0] + (b[0] - a[0]) * f)).abs() <= tol * 1.5, "{w:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_oval_part_gets_rings_as_far_apart_as_its_corners_but_none_crossing_at_a_bend() {
+        let js = bent();
+        let mut p = part(&js, (1..7).collect(), BindMode::Chain);
+        let spine = Spine::new(&p.spine);
+        let before = ring_ts(&p, spine.distances());
+        p.auto = true;
+        let ts = ring_ts(&p, spine.distances());
+        let total = spine.total();
+        let step = ring_step(&p);
+        assert!(ts.len() > 3 * before.len(), "{} vs {}", ts.len(), before.len());
+        // Every ring of the plain part is still there.
+        assert!(before.iter().all(|t| ts.iter().any(|u| (t - u).abs() < 1e-12)));
+        // No gap wider than a step, but near a bent joint.
+        let d = spine.distances();
+        for w in ts.windows(2) {
+            let gap = (w[1] - w[0]) * total;
+            let near_joint = d[1..d.len() - 1].iter().any(|&j| (w[0] * total - j).abs() < 0.2 || (w[1] * total - j).abs() < 0.2);
+            assert!(gap <= step * (1.0 + 1e-9) || near_joint, "gap {gap} at {w:?}");
+        }
+        // Rings square to a bone keep clear of the joint ring on the inside
+        // of the bend: none but the joint's own within a ring's reach.
+        for k in 1..d.len() - 1 {
+            let [sx, sy] = scale_at(&p, d[k] / total);
+            let a = (p.spine[k] - p.spine[k - 1]).normalize();
+            let b = (p.spine[k + 1] - p.spine[k]).normalize();
+            let reach = sx.max(sy) * a.cross(b).length() / (1.0 + a.dot(b));
+            for &t in &ts {
+                let off = (t * total - d[k]).abs();
+                assert!(off < 1e-9 || off >= reach, "ring {off} m from joint {k}, reach {reach}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_oval_part_is_smooth_between_sections_without_overshooting() {
+        let js = straight();
+        let mut p = part(&js, vec![1, 2], BindMode::Chain);
+        p.sections[1].scale = [0.08, 0.06];
+        p.auto = true;
+        // Through every section.
+        for s in &p.sections {
+            let v = scale_at(&p, s.t);
+            assert!((v[0] - s.scale[0]).abs() < 1e-12 && (v[1] - s.scale[1]).abs() < 1e-12, "{v:?} at {}", s.t);
+        }
+        // Never past the sections on either side, and no kink at the middle
+        // one: the slope is the same just either side of it.
+        let mut last = scale_at(&p, 0.0);
+        for k in 1..=200 {
+            let v = scale_at(&p, k as f64 / 200.0);
+            assert!(v[0] <= 0.08 + 1e-12 && v[0] >= 0.02 - 1e-12, "{v:?}");
+            last = v;
+        }
+        assert!((last[0] - 0.02).abs() < 1e-12);
+        let h = 1e-6;
+        let slope = |t: f64| (scale_at(&p, t + h)[0] - scale_at(&p, t - h)[0]) / (2.0 * h);
+        assert!((slope(0.5 - 1e-3) - slope(0.5 + 1e-3)).abs() < 1e-2, "{} {}", slope(0.499), slope(0.501));
+        // The peak stays a peak: flat at the section.
+        assert!(slope(0.5).abs() < 1e-3);
     }
 
     /// A box on joint 1 along its own path, with creased ends and corners.
@@ -625,11 +1145,21 @@ mod tests {
             sections: vec![sec(0.0), sec(1.0)],
             corner_crease: 3.0,
             sheet: None,
+            shell: None,
             material: 0,
             bind: BindMode::Rigid,
             mirror: false,
             join: None,
+            join_at: crate::file::JoinAt::Side,
             end: crate::file::End::Cap,
+            hand_bones: Vec::new(),
+            auto: false,
+            thin: None,
+            rings: Vec::new(),
+            across: None,
+            strap: None,
+            cloth: None,
+            plume: None,
         }
     }
 
@@ -761,4 +1291,25 @@ mod tests {
         assert!(back < -0.2 - 0.1, "fin reaches past the tail: {back}");
         assert!(cage.spine_s.iter().any(|s| *s > 0.4));
     }
+
+    #[test]
+    fn closest_point_on_a_triangle_by_region() {
+        let (a, b, c) = (DVec3::ZERO, DVec3::X, DVec3::Y);
+        let at = |p: DVec3| {
+            let w = closest_on_triangle(p, a, b, c);
+            assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-12, "{w:?}");
+            a * w[0] + b * w[1] + c * w[2]
+        };
+        // Above the face: straight down onto it.
+        assert!((at(DVec3::new(0.2, 0.3, 0.7)) - DVec3::new(0.2, 0.3, 0.0)).length() < 1e-12);
+        // Past each corner: the corner.
+        assert_eq!(at(DVec3::new(-1.0, -1.0, 0.5)), a);
+        assert_eq!(at(DVec3::new(2.0, -0.5, 0.0)), b);
+        assert_eq!(at(DVec3::new(-0.5, 2.0, 0.0)), c);
+        // Beside each edge: the edge.
+        assert!((at(DVec3::new(0.5, -1.0, 0.3)) - DVec3::new(0.5, 0.0, 0.0)).length() < 1e-12);
+        assert!((at(DVec3::new(-1.0, 0.5, 0.3)) - DVec3::new(0.0, 0.5, 0.0)).length() < 1e-12);
+        assert!((at(DVec3::new(1.0, 1.0, 0.0)) - DVec3::new(0.5, 0.5, 0.0)).length() < 1e-12);
+    }
+
 }

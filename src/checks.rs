@@ -30,6 +30,9 @@ pub struct Report {
     pub influences: usize,
     pub influences_max: usize,
     pub subdivisions: u32,
+    /// How far, in millimetres, `oval` parts' smooth surface may stray from
+    /// the true curve; `None` when no part uses `oval`.
+    pub tolerance_mm: Option<f64>,
     pub height_m: f64,
     pub target_height_m: f64,
     pub non_manifold_edges: usize,
@@ -38,18 +41,33 @@ pub struct Report {
     pub textures: usize,
     /// Edge length of each baked texture, in pixels.
     pub texture_size: u32,
+    /// Edge length of the shared eye texture, when eyes take it.
+    pub eye_texture: Option<u32>,
+    /// With `[textures]`: the atlas's texel size in millimetres, and its
+    /// charts (all of them, and those box-projected).
+    pub texel_mm: Option<f64>,
+    pub charts: Option<(usize, usize)>,
+    /// Triangles in each lower detail level.
+    pub lod_tris: Vec<usize>,
     /// Pose targets solved (mirrored ones count too); 0 when not posed.
     pub pose_targets: usize,
     /// Largest distance from a targeted joint to its target, in metres.
     pub pose_miss_m: f64,
     /// Lowest point of the posed model; the ground is y = 0.
     pub ground_m: f64,
+    /// Joints below the bone that carries a rigged face; `None` without a
+    /// face rig.
+    pub face_bones: Option<usize>,
     /// What bending each joint does to the skin.
     pub bend: crate::bend::Bend,
+    /// Built shells (armor) over other parts' skin, mirrors included.
+    pub shells: usize,
 }
 
-/// Edges not shared by exactly two oppositely wound triangles.
-fn non_manifold_edges(tris: &[[u32; 3]]) -> usize {
+/// Edges not shared by exactly two oppositely wound triangles. On an
+/// `open` surface (skin under clothes left out) an edge of one triangle is
+/// the rim of such a hole, not a fault.
+fn non_manifold_edges(tris: &[[u32; 3]], open: bool) -> usize {
     let mut directed: HashMap<(u32, u32), u32> = HashMap::with_capacity(tris.len() * 3);
     for t in tris {
         for k in 0..3 {
@@ -61,7 +79,7 @@ fn non_manifold_edges(tris: &[[u32; 3]]) -> usize {
         let back = directed.get(&(b, a)).copied().unwrap_or(0);
         // Count each undirected edge once: from its smaller end, or from the
         // only direction present.
-        if (a < b || back == 0) && (count != 1 || back != 1) {
+        if (a < b || back == 0) && (count != 1 || back != 1) && !(open && count == 1 && back == 0) {
             bad += 1;
         }
     }
@@ -99,15 +117,14 @@ pub fn run(
     }
     // Check each surface, not the render meshes: UV seams split vertices and
     // a joined mesh is split by material, but neither opens the surface.
-    let mut surfaces: BTreeMap<usize, Vec<[u32; 3]>> = BTreeMap::new();
+    let mut surfaces: BTreeMap<usize, (Vec<[u32; 3]>, bool)> = BTreeMap::new();
     for p in parts {
-        surfaces
-            .entry(p.surface)
-            .or_default()
-            .extend(p.triangles.iter().map(|t| t.map(|i| p.surface_vertex[i as usize])));
+        let s = surfaces.entry(p.surface).or_default();
+        s.0.extend(p.triangles.iter().map(|t| t.map(|i| p.surface_vertex[i as usize])));
+        s.1 |= p.open;
     }
-    for tris in surfaces.values() {
-        non_manifold += non_manifold_edges(tris);
+    for (tris, open) in surfaces.values() {
+        non_manifold += non_manifold_edges(tris, *open);
     }
     let height_m = if max_y >= min_y { max_y - min_y } else { 0.0 };
 
@@ -142,6 +159,7 @@ pub fn run(
         influences,
         influences_max: MAX_INFLUENCES,
         subdivisions: ch.subdivisions,
+        tolerance_mm: ch.density.map(|d| d.tolerance * 1000.0),
         height_m,
         target_height_m: ch.target_height_m,
         non_manifold_edges: non_manifold,
@@ -153,10 +171,21 @@ pub fn run(
             .filter(|(mi, m)| m.pattern.is_some() && parts.iter().any(|p| p.material == *mi))
             .count(),
         texture_size: crate::surface::TEXTURE_SIZE,
+        eye_texture: None,
+        texel_mm: None,
+        charts: None,
+        lod_tris: Vec::new(),
         pose_targets: ch.targets.len(),
         pose_miss_m,
         ground_m,
+        face_bones: ch.face.as_ref().map(|f| crate::rig::descendants(&ch.joints, f.head)),
         bend: crate::bend::run(ch, parts),
+        shells: parts
+            .iter()
+            .filter(|p| p.covers.is_some())
+            .map(|p| p.surface)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
     };
 
     let mut errs = Vec::new();
@@ -166,11 +195,19 @@ pub fn run(
             .rev()
             .map(|level| (level, tris >> (2 * (ch.subdivisions - level))))
             .find(|&(_, t)| t <= ch.tri_budget as usize);
+        // Raising the budget helps only while the count is under the cap.
+        let cap = crate::file::MAX_TRI_BUDGET as usize;
+        let raise = if tris <= cap {
+            format!("raise meta.tri_budget to at least {tris}, or ")
+        } else {
+            format!("that is over the cap of {cap}, so ")
+        };
         let fix = match fits {
-            Some((level, t)) => format!(
-                "set meta.subdivisions = {level} ({t} triangles) or raise meta.tri_budget to at least {tris}"
-            ),
-            None => format!("raise meta.tri_budget to at least {tris}, or use fewer sections or sides"),
+            _ if ch.density.is_some() => {
+                format!("tool-0 built the oval parts as coarsely as it can; {raise}use fewer or smaller parts")
+            }
+            Some((level, t)) => format!("{raise}set meta.subdivisions = {level} ({t} triangles)"),
+            None => format!("{raise}use fewer sections or sides"),
         };
         errs.push(Diagnostic::new(
             "over_budget",
@@ -237,13 +274,14 @@ mod tests {
     #[test]
     fn closed_tetrahedron_is_manifold() {
         let tris = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
-        assert_eq!(non_manifold_edges(&tris), 0);
+        assert_eq!(non_manifold_edges(&tris, false), 0);
     }
 
     #[test]
     fn open_or_doubled_edges_are_counted() {
-        assert_eq!(non_manifold_edges(&[[0, 1, 2]]), 3);
+        assert_eq!(non_manifold_edges(&[[0, 1, 2]], false), 3);
+        assert_eq!(non_manifold_edges(&[[0, 1, 2]], true), 0);
         let doubled = [[0, 1, 2], [0, 1, 3], [1, 0, 4]];
-        assert!(non_manifold_edges(&doubled) > 0);
+        assert!(non_manifold_edges(&doubled, false) > 0);
     }
 }

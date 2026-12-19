@@ -49,6 +49,29 @@ pub fn skinning(joints: &[Joint], local: &[DQuat]) -> Vec<DMat4> {
         .collect()
 }
 
+/// [`skinning`], with each joint also moved by `offset` from its bind
+/// place, in its parent's frame, as a face bone moves in an expression.
+pub fn skinning_moved(joints: &[Joint], local: &[DQuat], offset: &[DVec3]) -> Vec<DMat4> {
+    let mut positions: Vec<DVec3> = Vec::with_capacity(joints.len());
+    let mut rotations: Vec<DQuat> = Vec::with_capacity(joints.len());
+    for (j, joint) in joints.iter().enumerate() {
+        let (p, r) = match joint.parent {
+            Some(parent) => (
+                positions[parent] + rotations[parent] * (joint.local + offset[j]),
+                rotations[parent] * local[j],
+            ),
+            None => (joint.local + offset[j], local[j]),
+        };
+        positions.push(p);
+        rotations.push(r);
+    }
+    joints
+        .iter()
+        .enumerate()
+        .map(|(j, joint)| DMat4::from_rotation_translation(rotations[j], positions[j]) * DMat4::from_translation(-joint.world))
+        .collect()
+}
+
 /// Why a limb cannot reach its target.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Miss {

@@ -18,7 +18,7 @@ impl Influence {
         self.weights.iter().filter(|w| **w > 0.0).count()
     }
 
-    fn single(joint: usize) -> Self {
+    pub fn single(joint: usize) -> Self {
         Influence {
             joints: [skin_index(joint), 0, 0, 0],
             weights: [1.0, 0.0, 0.0, 0.0],
@@ -83,6 +83,22 @@ pub fn normalize(mut sum: Vec<(u8, f64)>) -> Influence {
     let before: f32 = out.weights[..used - 1].iter().sum();
     out.weights[used - 1] = 1.0 - before;
     out
+}
+
+/// [`normalize`] for weights that change smoothly over a surface: when
+/// more than 4 joints pull, the fifth largest weight is taken off every
+/// weight first, so a vertex drops a joint gradually as it weakens rather
+/// than all at once where its neighbour keeps it.
+pub fn normalize_soft(mut sum: Vec<(u8, f64)>) -> Influence {
+    if sum.len() > 4 {
+        sum.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let cut = sum[4].1;
+        for e in &mut sum {
+            e.1 -= cut;
+        }
+        sum.retain(|(_, w)| *w > 0.0);
+    }
+    normalize(sum)
 }
 
 /// Smallest weight [`mix`] keeps.
@@ -155,7 +171,7 @@ impl TwistLayout<'_> {
     }
 }
 
-fn skin_index(joint: usize) -> u8 {
+pub(crate) fn skin_index(joint: usize) -> u8 {
     u8::try_from(joint).expect("joint count is limited to 256")
 }
 

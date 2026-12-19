@@ -1,0 +1,106 @@
+{
+  "file": "../examples/knight.glb",
+  "validator": "2.0.0-dev.3.10",
+  "errors": 0,
+  "warnings": 0,
+  "infos": 4,
+  "hints": 0,
+  "messages": [
+    "INFO UNSUPPORTED_EXTENSION /extensionsUsed/0 Cannot validate an extension as it is not supported by the validator: 'MSFT_lod'.",
+    "INFO UNUSED_OBJECT /nodes/103 This object may be unused.",
+    "INFO UNUSED_OBJECT /nodes/104 This object may be unused.",
+    "INFO UNUSED_OBJECT /nodes/105 This object may be unused."
+  ],
+  "info": {
+    "version": "2.0",
+    "generator": "tool-0 0.1.0",
+    "extensionsUsed": [
+      "MSFT_lod"
+    ],
+    "resources": [
+      {
+        "pointer": "/buffers/0",
+        "mimeType": "application/gltf-buffer",
+        "storage": "glb",
+        "byteLength": 11716868
+      },
+      {
+        "pointer": "/images/0",
+        "mimeType": "image/png",
+        "storage": "buffer-view",
+        "image": {
+          "width": 2048,
+          "height": 2048,
+          "format": "rgb",
+          "primaries": "srgb",
+          "transfer": "srgb",
+          "bits": 8
+        }
+      },
+      {
+        "pointer": "/images/1",
+        "mimeType": "image/png",
+        "storage": "buffer-view",
+        "image": {
+          "width": 2048,
+          "height": 2048,
+          "format": "rgb",
+          "primaries": "srgb",
+          "transfer": "srgb",
+          "bits": 8
+        }
+      },
+      {
+        "pointer": "/images/2",
+        "mimeType": "image/png",
+        "storage": "buffer-view",
+        "image": {
+          "width": 2048,
+          "height": 2048,
+          "format": "rgb",
+          "primaries": "srgb",
+          "transfer": "srgb",
+          "bits": 8
+        }
+      },
+      {
+        "pointer": "/images/3",
+        "mimeType": "image/png",
+        "storage": "buffer-view",
+        "image": {
+          "width": 2048,
+          "height": 2048,
+          "format": "rgb",
+          "primaries": "srgb",
+          "transfer": "srgb",
+          "bits": 8
+        }
+      },
+      {
+        "pointer": "/images/4",
+        "mimeType": "image/png",
+        "storage": "buffer-view",
+        "image": {
+          "width": 256,
+          "height": 256,
+          "format": "rgb",
+          "primaries": "srgb",
+          "transfer": "srgb",
+          "bits": 8
+        }
+      }
+    ],
+    "animationCount": 0,
+    "materialCount": 16,
+    "hasMorphTargets": false,
+    "hasSkins": true,
+    "hasTextures": true,
+    "hasDefaultScene": true,
+    "drawCallCount": 64,
+    "totalVertexCount": 67415,
+    "totalTriangleCount": 91910,
+    "maxUVs": 1,
+    "maxInfluences": 4,
+    "maxAttributes": 6
+  }
+}

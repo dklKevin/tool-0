@@ -1,0 +1,45 @@
+status: ok
+glb: examples/knight.glb
+glb_bytes: 11813384
+character: knight
+budgets:
+  tris: 49020
+  tris_max: 50000
+  bones: 102
+  bones_max: 256
+  influences: 4
+  influences_max: 4
+geometry:
+  parts: 29
+  vertices: 28553
+  subdivisions: 1
+  surface_tolerance_mm: 0.732
+  height_m: 1.7533
+  target_height_m: 1.8
+  non_manifold_edges: 0
+  degenerate_tris: 0
+surface:
+  uv_sets: 1
+  textures: 5
+  texture_px: 2048
+  texture_px_max: 2048
+  eye_texture_px: 256
+  eye_texture: shared
+  texel_mm: 1.212
+  charts: 626
+  charts_box_projected: 530
+lods:
+  lod1_tris: 24510
+  lod2_tris: 12254
+  lod3_tris: 6126
+bend:
+  joints_tested: 56
+  worst_pinch: 0.0201
+  worst_pinch_joint: cape_1_2
+  most_overlaps: 136
+  most_overlaps_joint: knee_l
+  most_shell_overlaps: 18
+  most_shell_overlaps_joint: shoulder_l
+  shortest_edge: 0.0267
+  longest_edge: 3.6838
+warnings: 0

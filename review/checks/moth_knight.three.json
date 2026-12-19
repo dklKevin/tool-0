@@ -1,0 +1,191 @@
+{
+  "ok": false,
+  "three": "r187",
+  "meshes": 10,
+  "vertices": 33189,
+  "triangles": 47640,
+  "uv_sets": 1,
+  "seam_vertices": 15588,
+  "bones": 173,
+  "max_influences": 4,
+  "materials": [
+    {
+      "name": "antenna",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "chitin",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "compound",
+      "color": "#3c2c5a",
+      "roughness": 0.15,
+      "texture": "base color"
+    },
+    {
+      "name": "fuzz",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "lips",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "mouth",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "ruff",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "socket",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "steel",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "wing",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    }
+  ],
+  "size_m": [
+    1.4911,
+    1.9465,
+    0.5679
+  ],
+  "rest_error_m": 7.229956559882526e-8,
+  "bind_offset_error_m": 1.1476533552824674e-7,
+  "authored_pose": {
+    "bones_posed": 0,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0,
+    "stretch": [
+      1,
+      1
+    ],
+    "stretch_at": [
+      "head",
+      "head"
+    ]
+  },
+  "move": {
+    "bone": "shoulder_l",
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.4441,
+    "stretch": [
+      0.562,
+      2.406
+    ],
+    "stretch_at": [
+      "neck",
+      "shoulder_l"
+    ]
+  },
+  "bend": {
+    "joints": 134,
+    "face_bones_left_out": 37,
+    "degrees_each": 20,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 1.3209,
+    "stretch": [
+      0.272,
+      3.979
+    ],
+    "stretch_at": [
+      "head",
+      "head"
+    ]
+  },
+  "expressions": {
+    "anger": {
+      "skin_error_m": 0,
+      "seam_gap_m": 0,
+      "largest_move_m": 0.0183,
+      "stretch": [
+        0.331,
+        2.336
+      ],
+      "stretch_at": [
+        "head",
+        "head"
+      ]
+    },
+    "frown": {
+      "skin_error_m": 0,
+      "seam_gap_m": 0,
+      "largest_move_m": 0.012,
+      "stretch": [
+        0.533,
+        1.783
+      ],
+      "stretch_at": [
+        "lip_corner_l",
+        "head"
+      ]
+    },
+    "sad": {
+      "skin_error_m": 0,
+      "seam_gap_m": 0,
+      "largest_move_m": 0.0181,
+      "stretch": [
+        0.498,
+        2.042
+      ],
+      "stretch_at": [
+        "brow_mid_l",
+        "brow_mid_l"
+      ]
+    },
+    "smile": {
+      "skin_error_m": 0,
+      "seam_gap_m": 0,
+      "largest_move_m": 0.0122,
+      "stretch": [
+        0.641,
+        2.255
+      ],
+      "stretch_at": [
+        "lip_corner_l",
+        "lip_corner_l"
+      ]
+    },
+    "surprise": {
+      "skin_error_m": 0,
+      "seam_gap_m": 0,
+      "largest_move_m": 0.0265,
+      "stretch": [
+        0.495,
+        3.146
+      ],
+      "stretch_at": [
+        "brow_inner_l",
+        "lip_upper_l"
+      ]
+    }
+  }
+}

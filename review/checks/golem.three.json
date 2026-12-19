@@ -1,0 +1,94 @@
+{
+  "ok": false,
+  "three": "r187",
+  "meshes": 5,
+  "vertices": 24989,
+  "triangles": 45336,
+  "uv_sets": 1,
+  "seam_vertices": 4401,
+  "bones": 27,
+  "max_influences": 4,
+  "materials": [
+    {
+      "name": "bronze",
+      "color": "#b07a3e",
+      "roughness": 0.38,
+      "texture": "none"
+    },
+    {
+      "name": "glow",
+      "color": "#8fe9ff",
+      "roughness": 0.3,
+      "texture": "none"
+    },
+    {
+      "name": "mouth",
+      "color": "#1e1a18",
+      "roughness": 0.95,
+      "texture": "none"
+    },
+    {
+      "name": "socket",
+      "color": "#2a2522",
+      "roughness": 0.9,
+      "texture": "none"
+    },
+    {
+      "name": "stone",
+      "color": "#8c857b",
+      "roughness": 0.92,
+      "texture": "none"
+    }
+  ],
+  "size_m": [
+    1.5757,
+    1.74,
+    0.5073
+  ],
+  "rest_error_m": 6.051313400249432e-8,
+  "bind_offset_error_m": 6.682369208377788e-8,
+  "authored_pose": {
+    "bones_posed": 0,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0,
+    "stretch": [
+      1,
+      1
+    ],
+    "stretch_at": [
+      "hand_thumb_l",
+      "hand_thumb_l"
+    ]
+  },
+  "move": {
+    "bone": "hip_r",
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.4452,
+    "stretch": [
+      0.267,
+      2.017
+    ],
+    "stretch_at": [
+      "hip_r",
+      "hip_l"
+    ]
+  },
+  "bend": {
+    "joints": 24,
+    "face_bones_left_out": 0,
+    "degrees_each": 20,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.9459,
+    "stretch": [
+      0.229,
+      5.157
+    ],
+    "stretch_at": [
+      "jaw",
+      "jaw"
+    ]
+  }
+}

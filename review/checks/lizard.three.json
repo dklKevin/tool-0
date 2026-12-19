@@ -49,6 +49,10 @@
     "stretch": [
       1,
       1
+    ],
+    "stretch_at": [
+      "shoulder_l",
+      "shoulder_l"
     ]
   },
   "move": {
@@ -59,10 +63,15 @@
     "stretch": [
       0.305,
       3.726
+    ],
+    "stretch_at": [
+      "elbow_twist1_r",
+      "shoulder_r"
     ]
   },
   "bend": {
     "joints": 31,
+    "face_bones_left_out": 0,
     "degrees_each": 20,
     "skin_error_m": 0,
     "seam_gap_m": 0,
@@ -70,6 +79,10 @@
     "stretch": [
       0.585,
       1.486
+    ],
+    "stretch_at": [
+      "spine",
+      "shoulder_r"
     ]
   }
 }

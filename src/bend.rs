@@ -4,6 +4,9 @@
 //! below it, and a joint that is not) is turned 45 degrees each way about
 //! two axes across its bone, one joint at a time. A twist bone's driver is
 //! also twisted a quarter turn each way, its twist bones by their shares.
+//! A joint with a motion of its own is put through that instead: an
+//! eyelid closes, a finger or thumb joint curls 45 degrees in and 22.5
+//! back, and a jaw opens 30 degrees.
 //! Each pose is skinned as an engine skins the GLB, by linear blending of
 //! its weights, and measured near the joint:
 //!
@@ -17,8 +20,17 @@
 //!   folds through itself. A limb that swings into the body without
 //!   bending skin is a question of how far the joint turns, not of skin.
 //! - stretch: the shortest and longest edge, posed against rest.
+//! - shell overlaps: the same as overlaps, between a shell (armor) and the
+//!   skin it covers: the skin bends up through the shell, or the shell
+//!   sinks into it.
 //!
-//! Each surface is tested on its own; separate parts may overlap by design.
+//! A cloth's or a wing's joints are bent a row at a time: every column's
+//! joint in the row turns together, as a cloth swings, so one column alone
+//! never tears the sheet between it and the next.
+//!
+//! Other separate parts may overlap by design, and a limb that swings into
+//! another part is a question of how far the joint turns, so neither is
+//! counted.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -39,13 +51,28 @@ pub struct JointBend {
     pub joint: usize,
     pub pinch: f64,
     pub overlaps: usize,
+    /// Crossings between a shell and the skin it covers, as `overlaps`
+    /// within one surface.
+    pub shell_overlaps: usize,
     pub stretch: [f64; 2],
 }
 
-/// The whole test: every joint tested, worst first by pinch.
+/// The whole test: every joint tested, worst first by pinch; and each of
+/// the face rig's expressions.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Bend {
     pub joints: Vec<JointBend>,
+    pub expressions: Vec<ExpressionTest>,
+}
+
+/// What one expression, at full weight, does to the skin round the bones
+/// it moves: the shortest and longest edge against rest, and triangles
+/// that cross in the expression but not at rest.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExpressionTest {
+    pub name: &'static str,
+    pub stretch: [f64; 2],
+    pub overlaps: usize,
 }
 
 impl Bend {
@@ -61,6 +88,14 @@ impl Bend {
             .max_by(|a, b| a.overlaps.cmp(&b.overlaps).then(b.joint.cmp(&a.joint)))
     }
 
+    /// The joint whose bend pushes the most triangles of shells and the
+    /// skin they cover through each other.
+    pub fn worst_shell_overlap(&self) -> Option<&JointBend> {
+        self.joints
+            .iter()
+            .max_by(|a, b| a.shell_overlaps.cmp(&b.shell_overlaps).then(b.joint.cmp(&a.joint)))
+    }
+
     /// Shortest and longest edge over every pose, against rest.
     pub fn stretch(&self) -> [f64; 2] {
         self.joints.iter().fold([1.0, 1.0], |s, j| [s[0].min(j.stretch[0]), s[1].max(j.stretch[1])])
@@ -74,6 +109,9 @@ struct Surface {
     triangles: Vec<[u32; 3]>,
     /// Each vertex's distance from the skeleton at rest.
     depth: Vec<f64>,
+    /// This surface's id, and for a shell the id of the skin it covers.
+    id: usize,
+    covers: Option<usize>,
 }
 
 fn surfaces(parts: &[BuiltPart]) -> Vec<Surface> {
@@ -84,6 +122,8 @@ fn surfaces(parts: &[BuiltPart]) -> Vec<Surface> {
             influences: Vec::new(),
             triangles: Vec::new(),
             depth: Vec::new(),
+            id: p.surface,
+            covers: p.covers,
         });
         for (k, &sv) in p.surface_vertex.iter().enumerate() {
             let sv = sv as usize;
@@ -207,6 +247,21 @@ fn twisting(ch: &Character, j: usize) -> Vec<u32> {
 fn poses_for(ch: &Character, j: usize, is_twist: &[bool]) -> Vec<Pose> {
     let count = ch.joints.len();
     let at = ch.joints[j].world;
+    if let Some(turns) = action(ch, j) {
+        let group = subtree(ch, j);
+        return turns
+            .into_iter()
+            .map(|q| {
+                let mut local = vec![DQuat::IDENTITY; count];
+                local[j] = q;
+                Pose {
+                    local,
+                    group: group.clone(),
+                    pivot: at,
+                }
+            })
+            .collect();
+    }
     let children: Vec<DVec3> = (0..count)
         .filter(|&k| ch.joints[k].parent == Some(j) && !is_twist[k])
         .filter_map(|k| (ch.joints[k].world - at).try_normalize())
@@ -260,6 +315,62 @@ fn poses_for(ch: &Character, j: usize, is_twist: &[bool]) -> Vec<Pose> {
     out
 }
 
+/// Each helper bone that `j` drives turns by its share of `j`'s turn in
+/// every pose, as a group of its own.
+fn with_helpers(ch: &Character, j: usize, poses: &mut [Pose]) {
+    for (g, h) in ch.helpers.iter().filter(|h| h.driver == j).enumerate() {
+        let moved = subtree(ch, h.joint);
+        for p in poses.iter_mut() {
+            let q = p.local[j];
+            let (axis, angle) = q.to_axis_angle();
+            // Through black_box, so no build folds the trigonometry into a
+            // constant and debug and release builds agree.
+            let share = std::hint::black_box(h.share);
+            p.local[h.joint] = DQuat::from_axis_angle(axis, angle * share);
+            for (k, m) in moved.iter().enumerate() {
+                if *m == 1 {
+                    p.group[k] = 100 + g as u32;
+                }
+            }
+        }
+    }
+}
+
+/// The turns that put joint `j` through its own motion, if it has one:
+/// an eyelid closing, a finger or thumb joint curling in and back, or a jaw
+/// opening. Fixed angles come from square roots only, so that debug and
+/// release builds agree.
+fn action(ch: &Character, j: usize) -> Option<Vec<DQuat>> {
+    let turn = |axis: DVec3, sin: f64, cos: f64| {
+        let a = axis * sin;
+        DQuat::from_xyzw(a.x, a.y, a.z, cos)
+    };
+    if let Some(b) = ch.blinks.iter().find(|b| b.joint == j) {
+        return Some(vec![DQuat::from_axis_angle(b.axis, b.close)]);
+    }
+    let r2 = 2.0_f64.sqrt();
+    if let Some(g) = ch.grips.iter().find(|g| g.joint == j) {
+        // 45 degrees in (half-angle 22.5) and 22.5 back (half-angle 11.25).
+        let (s45, c45) = (0.5 * (2.0 - r2).sqrt(), 0.5 * (2.0 + r2).sqrt());
+        let (s22, c22) = (((1.0 - c45) * 0.5).sqrt(), ((1.0 + c45) * 0.5).sqrt());
+        return Some(vec![turn(g.axis, s45, c45), turn(g.axis, -s22, c22)]);
+    }
+    if let Some(jaw) = ch.jaw.filter(|jaw| jaw.joint == j) {
+        // Opens so the mouth's front moves down the head: 30 degrees, a
+        // half-angle of 15.
+        let socket = &ch.sockets[jaw.socket];
+        let host = &ch.parts[socket.host];
+        let spine = crate::geometry::Spine::new(&host.spine);
+        let phi = crate::geometry::phi_of(host, &spine, socket.t, socket.angle_deg);
+        let mouth = crate::geometry::surface_at(host, &spine, socket.t, phi);
+        let down = -spine.frame(socket.t).tangent;
+        let axis = (mouth - ch.joints[j].world).cross(down).try_normalize()?;
+        let r6 = 6.0_f64.sqrt();
+        return Some(vec![turn(axis, (r6 - r2) * 0.25, (r6 + r2) * 0.25)]);
+    }
+    None
+}
+
 fn groups_of(i: &Influence, group: &[u32]) -> (u32, bool) {
     let mut first = None;
     let mut mixed = false;
@@ -290,7 +401,18 @@ fn skin(p: DVec3, i: &Influence, m: &[DMat4]) -> DVec3 {
 pub fn run(ch: &Character, parts: &[BuiltPart]) -> Bend {
     let is_twist: Vec<bool> = (0..ch.joints.len()).map(|j| ch.twists.iter().any(|t| t.joint == j)).collect();
     let mut surfaces = surfaces(parts);
-    let bones = Bones::new(ch, &surfaces, &is_twist);
+    // Face rig bones move by expressions, tested below, not by turning; and
+    // they sit just under the skin, so they are no part of the skeleton the
+    // skin's depth is measured from.
+    let face_bone: Vec<bool> = (0..ch.joints.len())
+        .map(|j| {
+            ch.face.as_ref().is_some_and(|f| {
+                f.bones.iter().any(|b| b.joint == j) || (ch.joints[j].id.starts_with("eye_") && ch.joints[j].parent == Some(f.head))
+            })
+        })
+        .collect();
+    let skeleton: Vec<bool> = is_twist.iter().zip(&face_bone).map(|(&t, &f)| t || f).collect();
+    let bones = Bones::new(ch, &surfaces, &skeleton);
     let rest = bones.rest();
     for s in &mut surfaces {
         s.depth = s
@@ -300,31 +422,127 @@ pub fn run(ch: &Character, parts: &[BuiltPart]) -> Bend {
             .map(|(&q, i)| bones.depth(q, i, &rest))
             .collect();
     }
+    // Each cloth joint's row: the joints at the same place down every column.
+    let mut row_of: Vec<Option<Vec<usize>>> = vec![None; ch.joints.len()];
+    for c in ch.parts.iter().filter_map(|p| p.cloth.as_ref()) {
+        for r in 0..c.columns[0].len() {
+            let row: Vec<usize> = c.columns.iter().map(|col| col[r]).collect();
+            // A mirrored wing's other side bends as a row of its own.
+            let mirror: Vec<usize> = row.iter().map(|&j| ch.mirror_of[j]).collect();
+            for side in [row, mirror] {
+                for &j in &side {
+                    row_of[j] = Some(side.clone());
+                }
+            }
+        }
+    }
     let mut joints = Vec::new();
     for j in 1..ch.joints.len() {
-        if is_twist[j] {
+        // Twist and helper bones move only with their drivers; a cloth row
+        // is tested from its first joint.
+        if is_twist[j]
+            || face_bone[j]
+            || ch.helpers.iter().any(|h| h.joint == j)
+            || row_of[j].as_ref().is_some_and(|r| r[0] != j)
+        {
             continue;
         }
-        let group = twisting(ch, j);
+        let mut group = twisting(ch, j);
+        for &k in row_of[j].iter().flatten() {
+            for (g, s) in group.iter_mut().zip(subtree(ch, k)) {
+                *g = (*g).max(s);
+            }
+        }
         let bends = surfaces
             .iter()
             .any(|s| s.influences.iter().any(|i| groups_of(i, &group).1));
         if !bends {
             continue;
         }
-        let poses = poses_for(ch, j, &is_twist);
+        let mut poses = poses_for(ch, j, &is_twist);
+        with_helpers(ch, j, &mut poses);
+        if let Some(row) = &row_of[j] {
+            for pose in &mut poses {
+                for &k in row {
+                    pose.local[k] = pose.local[j];
+                    for (g, s) in pose.group.iter_mut().zip(subtree(ch, k)) {
+                        *g = (*g).max(s);
+                    }
+                }
+            }
+        }
         let mut result = JointBend {
             joint: j,
             pinch: 1.0,
             overlaps: 0,
+            shell_overlaps: 0,
             stretch: [1.0, 1.0],
         };
         for s in &surfaces {
             measure(s, &poses, ch, &bones, &mut result);
         }
+        measure_shells(&surfaces, &poses, ch, &mut result);
         joints.push(result);
     }
-    Bend { joints }
+    let expressions = match &ch.face {
+        Some(face) => face.expressions.iter().map(|e| express(ch, &surfaces, e)).collect(),
+        None => Vec::new(),
+    };
+    Bend { joints, expressions }
+}
+
+/// Plays one expression at full weight and measures the skin it moves.
+fn express(ch: &Character, surfaces: &[Surface], e: &crate::rig::Expression) -> ExpressionTest {
+    let n = ch.joints.len();
+    let mut local = vec![DQuat::IDENTITY; n];
+    let mut offset = vec![DVec3::ZERO; n];
+    let mut moved = vec![false; n];
+    for m in &e.moves {
+        local[m.joint] = m.rotation;
+        offset[m.joint] = m.translation;
+        moved[m.joint] = true;
+    }
+    for j in 0..n {
+        if let Some(p) = ch.joints[j].parent
+            && moved[p]
+        {
+            moved[j] = true;
+        }
+    }
+    let m = pose::skinning_moved(&ch.joints, &local, &offset);
+    let mut out = ExpressionTest {
+        name: e.name,
+        stretch: [1.0, 1.0],
+        overlaps: 0,
+    };
+    for s in surfaces {
+        let follows = |v: usize| (0..4).any(|k| s.influences[v].weights[k] > 0.0 && moved[s.influences[v].joints[k] as usize]);
+        let zone: Vec<[u32; 3]> = s
+            .triangles
+            .iter()
+            .copied()
+            .filter(|t| t.iter().any(|&v| follows(v as usize)))
+            .collect();
+        if zone.is_empty() {
+            continue;
+        }
+        let posed: Vec<DVec3> = (0..s.positions.len())
+            .map(|v| if follows(v) { skin(s.positions[v], &s.influences[v], &m) } else { s.positions[v] })
+            .collect();
+        for t in &zone {
+            for k in 0..3 {
+                let (a, b) = (t[k] as usize, t[(k + 1) % 3] as usize);
+                let rest = s.positions[a].distance(s.positions[b]);
+                if rest > 1e-12 {
+                    let r = posed[a].distance(posed[b]) / rest;
+                    out.stretch = [out.stretch[0].min(r), out.stretch[1].max(r)];
+                }
+            }
+        }
+        let rest = crossings(&zone, &s.positions);
+        out.overlaps += crossings(&zone, &posed).iter().filter(|p| !rest.contains(p)).count();
+    }
+    out
 }
 
 fn measure(s: &Surface, poses: &[Pose], ch: &Character, bones: &Bones, out: &mut JointBend) {
@@ -395,6 +613,72 @@ fn measure(s: &Surface, poses: &[Pose], ch: &Character, bones: &Bones, out: &mut
         out.overlaps = out.overlaps.max(new);
         for v in moved {
             posed[v] = s.positions[v];
+        }
+    }
+}
+
+/// A shell and the skin it covers that cross in a pose but not at rest, at
+/// least one of the two triangles where the skin blends across the joint.
+fn measure_shells(surfaces: &[Surface], poses: &[Pose], ch: &Character, out: &mut JointBend) {
+    let base = &poses[0];
+    let blended = |inf: &Influence| poses.iter().any(|p| groups_of(inf, &p.group).1);
+    for shell in surfaces.iter().filter(|s| s.covers.is_some()) {
+        let Some(host) = surfaces.iter().find(|s| Some(s.id) == shell.covers) else { continue };
+        let reach = [shell, host]
+            .iter()
+            .flat_map(|s| s.positions.iter().zip(&s.influences))
+            .filter(|(_, i)| blended(i))
+            .map(|(q, _)| q.distance(base.pivot))
+            .fold(0.0, f64::max)
+            * ZONE;
+        if reach == 0.0 {
+            continue;
+        }
+        // Both zones in one list; the shell's triangles first.
+        let mut positions: Vec<DVec3> = Vec::new();
+        let mut influences: Vec<Influence> = Vec::new();
+        let mut zone: Vec<[u32; 3]> = Vec::new();
+        let mut shell_tris = 0;
+        for (k, s) in [shell, host].into_iter().enumerate() {
+            let first = positions.len() as u32;
+            positions.extend_from_slice(&s.positions);
+            influences.extend_from_slice(&s.influences);
+            for t in &s.triangles {
+                if t.iter().any(|&v| s.positions[v as usize].distance(base.pivot) <= reach) {
+                    zone.push(t.map(|v| v + first));
+                }
+            }
+            if k == 0 {
+                shell_tris = zone.len();
+            }
+        }
+        if shell_tris == 0 || shell_tris == zone.len() {
+            continue;
+        }
+        let across = |pairs: HashSet<(u32, u32)>| -> HashSet<(u32, u32)> {
+            pairs
+                .into_iter()
+                .filter(|&(a, b)| ((a as usize) < shell_tris) != ((b as usize) < shell_tris))
+                .collect()
+        };
+        let rest = across(crossings(&zone, &positions));
+        let mut posed = positions.clone();
+        for p in poses {
+            let m = pose::skinning(&ch.joints, &p.local);
+            for v in 0..positions.len() {
+                let (g, mixed) = groups_of(&influences[v], &p.group);
+                posed[v] = if mixed || g != 0 { skin(positions[v], &influences[v], &m) } else { positions[v] };
+            }
+            let blends = |t: u32| {
+                zone[t as usize]
+                    .iter()
+                    .any(|&v| groups_of(&influences[v as usize], &p.group).1)
+            };
+            let new = across(crossings(&zone, &posed))
+                .into_iter()
+                .filter(|pair| !rest.contains(pair) && (blends(pair.0) || blends(pair.1)))
+                .count();
+            out.shell_overlaps = out.shell_overlaps.max(new);
         }
     }
 }

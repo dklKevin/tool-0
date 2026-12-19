@@ -21,10 +21,11 @@ surface:
   uv_sets: 1
   textures: 0
   texture_px: 0
+  texture_px_max: 2048
 bend:
   joints_tested: 25
   worst_pinch: 0.1668
-  worst_pinch_joint: foot_l
+  worst_pinch_joint: foot_r
   most_overlaps: 0
   shortest_edge: 0.373
   longest_edge: 1.667

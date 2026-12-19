@@ -7,6 +7,10 @@ const FISH: &str = include_str!("../examples/fish.toml");
 const ROBOT: &str = include_str!("../examples/robot.toml");
 const BEETLE: &str = include_str!("../examples/beetle.toml");
 const LIZARD: &str = include_str!("../examples/lizard.toml");
+const GOLEM: &str = include_str!("../examples/golem.toml");
+const ADVENTURER: &str = include_str!("../examples/adventurer.toml");
+const KNIGHT: &str = include_str!("../examples/knight.toml");
+const MOTH: &str = include_str!("../examples/moth_knight.toml");
 
 /// The GLB's JSON chunk.
 fn json(glb: &[u8]) -> String {
@@ -144,8 +148,150 @@ fn lizard_compiles_soft_with_twist_and_spring_bones() {
 }
 
 #[test]
+fn golem_compiles_with_hips_mittens_a_face_and_armor() {
+    let build = tool_0::compile(GOLEM).expect("example must compile");
+    let r = &build.report;
+    assert!(build.warnings.is_empty(), "{:?}", build.warnings);
+    assert!(r.tris <= r.tri_budget as usize);
+    // 20 joints (7 of them mirrored), a twist bone in each forearm, a finger
+    // and a thumb joint in each mitten, and the root.
+    assert_eq!(r.bones, 27);
+    assert_eq!(r.influences, 4);
+    // Body, legs, arms and mittens are one closed surface; so are the head
+    // with its sockets, the eyeballs and each plate.
+    assert_eq!(r.non_manifold_edges, 0);
+    assert_eq!(r.degenerate_tris, 0);
+    assert!((r.height_m - r.target_height_m).abs() / r.target_height_m < 0.05);
+    assert_glb_header(&build.glb);
+    for id in ["hand_fingers_l", "hand_thumb_l", "hand_fingers_r", "hand_thumb_r", "jaw"] {
+        assert!(build.joint_ids.iter().any(|j| j == id), "{id}");
+    }
+    let json = json(&build.glb);
+    assert_eq!(json.matches(r#""grip":{"axis":["#).count(), 4);
+    assert_eq!(json.matches("pbrMetallicRoughness").count(), 5);
+    // A chest plate, two shoulder plates and two shin guards, each following
+    // the skin it covers: bending a joint 45 degrees pushes few of their
+    // triangles through that skin (rigid plates at this density: about 300).
+    assert_eq!(r.shells, 5);
+    let worst = r.bend.worst_shell_overlap().unwrap();
+    assert!(worst.shell_overlaps <= 80, "{} at joint {}", worst.shell_overlaps, build.joint_ids[worst.joint]);
+    // tool-0 chose every part's corners, within the cap.
+    assert!(r.tolerance_mm.is_some());
+    assert!(r.tris > 30_000 && r.tris <= 50_000, "{}", r.tris);
+}
+
+#[test]
+fn adventurer_compiles_with_hands_a_face_clothes_hair_and_shading() {
+    let build = tool_0::compile(ADVENTURER).expect("example must compile");
+    let r = &build.report;
+    assert!(build.warnings.is_empty(), "{:?}", build.warnings);
+    assert!(r.tris <= r.tri_budget as usize && r.tris > 40_000, "{}", r.tris);
+    // 22 joints (8 of them mirrored), a twist bone in each forearm, 15
+    // finger and thumb joints in each hand, 4 lid joints, and the root.
+    assert_eq!(r.bones, 58);
+    assert_eq!(r.influences, 4);
+    // Skin deep under the clothes is left out; every other edge is shared
+    // by two triangles.
+    assert_eq!(r.non_manifold_edges, 0);
+    assert_eq!(r.degenerate_tris, 0);
+    assert!((r.height_m - r.target_height_m).abs() / r.target_height_m < 0.05);
+    assert_glb_header(&build.glb);
+    for id in ["hand_thumb1_l", "hand_index3_l", "hand_pinky3_r", "lid_upper_l", "lid_lower_r", "jaw"] {
+        assert!(build.joint_ids.iter().any(|j| j == id), "{id}");
+    }
+    let json = json(&build.glb);
+    assert_eq!(json.matches(r#""grip":{"axis":["#).count(), 30);
+    assert_eq!(json.matches(r#""blink":{"axis":["#).count(), 4);
+    // Every material's mesh carries the baked shading.
+    let materials = json.matches("pbrMetallicRoughness").count();
+    assert_eq!(materials, 12);
+    assert_eq!(json.matches("COLOR_0").count(), materials);
+    // Tunic, trousers, belt and hair cap.
+    assert_eq!(r.shells, 4);
+    // Lids, fingers and the jaw are bent through their own motions: nothing
+    // stretches past four times its length. A closing lid folds the skin
+    // at its crease, where the finest edges squeeze most.
+    let [shortest, longest] = r.bend.stretch();
+    assert!(shortest > 0.02 && longest < 4.0, "{shortest} {longest}");
+}
+
+#[test]
+fn knight_compiles_with_layers_straps_a_cape_textures_and_detail_levels() {
+    // A smaller atlas keeps the test quick; it bakes the same way.
+    let build = tool_0::compile(&KNIGHT.replace("size = 2048", "size = 512")).expect("example must compile");
+    let r = &build.report;
+    assert!(build.warnings.is_empty(), "{:?}", build.warnings);
+    assert!(r.tris <= r.tri_budget as usize && r.tris > 40_000, "{}", r.tris);
+    assert_eq!(r.influences, 4);
+    assert_eq!(r.non_manifold_edges, 0);
+    assert_eq!(r.degenerate_tris, 0);
+    assert_glb_header(&build.glb);
+    // Nine covers: hose, gambeson, mail, breastplate, vambraces, greaves,
+    // helm and two pauldrons.
+    assert_eq!(r.shells, 9);
+    let json = json(&build.glb);
+    // Helper joints, and a spring on every joint of the cape's 7 columns.
+    assert_eq!(json.matches(r#""helper":{"driver":"#).count(), 2);
+    assert_eq!(build.joint_ids.iter().filter(|j| j.starts_with("cape_")).count(), 42);
+    assert!(json.matches(r#""spring":{"#).count() >= 42);
+    // One texture set: colour, occlusion-roughness-metal, normal and glow,
+    // shared by every material but the eyes, which take the shared eye
+    // texture; tangents instead of vertex colours.
+    assert_eq!((r.textures, r.texture_size, r.eye_texture), (5, 512, Some(256)));
+    assert_eq!(json.matches(r#""mimeType":"image/png""#).count(), 5);
+    assert!(json.contains(r#""name":"shared_eye""#));
+    let materials = json.matches("pbrMetallicRoughness").count();
+    assert_eq!(json.matches("normalTexture").count(), materials - 3);
+    assert_eq!(json.matches("emissiveTexture").count(), 1);
+    assert!(json.matches("TANGENT").count() >= materials);
+    assert!(!json.contains("COLOR_0"));
+    // Three lower detail levels, each about half the one before.
+    assert!(json.contains(r#""extensionsUsed":["MSFT_lod"]"#));
+    assert_eq!(r.lod_tris.len(), 3);
+    let mut before = r.tris;
+    for &n in &r.lod_tris {
+        assert!(n <= before / 2 + 2 && n * 10 >= before / 2 * 8, "{n} after {before}");
+        before = n;
+    }
+}
+
+#[test]
+fn moth_knight_meets_every_budget_at_once() {
+    // A smaller atlas keeps the test quick; it bakes the same way.
+    let src = MOTH.replace("size = 2048", "size = 512");
+    let build = tool_0::compile(&src).expect("example must compile");
+    let r = &build.report;
+    assert!(build.warnings.is_empty(), "{:?}", build.warnings);
+    // Every budget: triangles, bones, face bones, bones per vertex.
+    assert!(r.tris <= r.tri_budget as usize && r.tris > 40_000, "{}", r.tris);
+    assert!(r.bones <= r.bones_max && r.bones > 150, "{}", r.bones);
+    let face = r.face_bones.unwrap();
+    assert!((40..=tool_0::file::MAX_FACE_BONES).contains(&face), "{face}");
+    assert_eq!(r.influences, 4);
+    assert_eq!(r.non_manifold_edges, 0);
+    assert_eq!(r.degenerate_tris, 0);
+    assert_glb_header(&build.glb);
+    // One texture set, and the shared eye texture for the compound eyes.
+    assert_eq!((r.textures, r.eye_texture), (4, Some(256)));
+    let json = json(&build.glb);
+    assert!(json.contains(r#""name":"shared_eye""#));
+    // Two wings a side on spring veins, feathered antennae, a face rig.
+    assert_eq!(build.joint_ids.iter().filter(|j| j.starts_with("forewing_") && j.ends_with("_l")).count(), 1 + 6 * 3);
+    assert_eq!(build.joint_ids.iter().filter(|j| j.starts_with("hindwing_") && j.ends_with("_r")).count(), 1 + 5 * 3);
+    assert!(json.matches(r#""spring":{"#).count() >= 2 * (18 + 15) + 2);
+    for e in ["smile", "frown", "surprise", "anger", "sad"] {
+        assert!(json.contains(&format!(r#""{e}":["#)), "{e}");
+    }
+    // Every expression keeps the skin whole: nothing folds through.
+    assert_eq!(r.bend.expressions.len(), 5);
+    assert!(r.bend.expressions.iter().all(|e| e.overlaps == 0), "{:?}", r.bend.expressions);
+    // The same file gives the same bytes.
+    assert_eq!(build.glb, tool_0::compile(&src).unwrap().glb);
+}
+
+#[test]
 fn same_file_gives_identical_bytes() {
-    for src in [SLIME, SNAKE, FISH, ROBOT, BEETLE, LIZARD] {
+    for src in [SLIME, SNAKE, FISH, ROBOT, BEETLE, LIZARD, GOLEM] {
         let a = tool_0::compile(src).unwrap().glb;
         let b = tool_0::compile(src).unwrap().glb;
         assert_eq!(a, b);

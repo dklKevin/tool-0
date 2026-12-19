@@ -1,0 +1,136 @@
+{
+  "ok": false,
+  "three": "r187",
+  "meshes": 12,
+  "vertices": 27307,
+  "triangles": 47816,
+  "uv_sets": 1,
+  "seam_vertices": 5698,
+  "bones": 58,
+  "max_influences": 4,
+  "materials": [
+    {
+      "name": "belt",
+      "color": "#8a6a2a",
+      "roughness": 0.55,
+      "texture": "none"
+    },
+    {
+      "name": "eye",
+      "color": "#f2eee8",
+      "roughness": 0.2,
+      "texture": "none"
+    },
+    {
+      "name": "hair",
+      "color": "#5a3a22",
+      "roughness": 0.7,
+      "texture": "none"
+    },
+    {
+      "name": "iris",
+      "color": "#3f7a5a",
+      "roughness": 0.3,
+      "texture": "none"
+    },
+    {
+      "name": "leather",
+      "color": "#5b3a24",
+      "roughness": 0.7,
+      "texture": "none"
+    },
+    {
+      "name": "lips",
+      "color": "#c9806e",
+      "roughness": 0.45,
+      "texture": "none"
+    },
+    {
+      "name": "mouth",
+      "color": "#5a2a2a",
+      "roughness": 0.8,
+      "texture": "none"
+    },
+    {
+      "name": "pupil",
+      "color": "#101214",
+      "roughness": 0.2,
+      "texture": "none"
+    },
+    {
+      "name": "skin",
+      "color": "#e8b096",
+      "roughness": 0.6,
+      "texture": "none"
+    },
+    {
+      "name": "socket",
+      "color": "#8a4e44",
+      "roughness": 0.7,
+      "texture": "none"
+    },
+    {
+      "name": "trousers",
+      "color": "#6b4e33",
+      "roughness": 0.9,
+      "texture": "none"
+    },
+    {
+      "name": "tunic",
+      "color": "#4e7a3a",
+      "roughness": 0.85,
+      "texture": "none"
+    }
+  ],
+  "size_m": [
+    1.2645,
+    1.7495,
+    0.2811
+  ],
+  "rest_error_m": 6.963846624968361e-8,
+  "bind_offset_error_m": 1.0294420379320409e-7,
+  "authored_pose": {
+    "bones_posed": 0,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0,
+    "stretch": [
+      1,
+      1.001
+    ],
+    "stretch_at": [
+      "lid_upper_l",
+      "head"
+    ]
+  },
+  "move": {
+    "bone": "shoulder_l",
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.4504,
+    "stretch": [
+      0.705,
+      3.103
+    ],
+    "stretch_at": [
+      "neck",
+      "shoulder_l"
+    ]
+  },
+  "bend": {
+    "joints": 55,
+    "face_bones_left_out": 0,
+    "degrees_each": 20,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.7173,
+    "stretch": [
+      0.355,
+      2.873
+    ],
+    "stretch_at": [
+      "jaw",
+      "head"
+    ]
+  }
+}

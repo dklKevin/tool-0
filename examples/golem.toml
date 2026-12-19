@@ -1,0 +1,218 @@
+# Level 7: a chunky golem with mitten hands. An upright body whose legs
+# leave the bottom of the torso as a hip, around a crotch; arms that join
+# its sides at the shoulders; mitten hands that close; a head with eye
+# sockets, eyeballs and a mouth that opens with its jaw; and bronze armor
+# plates laid over the chest, shoulders and shins.
+# Every part is an "oval": tool-0 chooses its corners and rings, and the
+# triangle count follows from the shapes. Written by hand, without a
+# helper script.
+#
+# Axes: +Y up, +Z front, +X the golem's left. Metres.
+
+[meta]
+name = "golem"
+target_height_m = 1.74
+
+# --- skeleton -------------------------------------------------------------
+
+[[skeleton.joints]]
+id = "pelvis"
+parent = "root"
+pos = [0.0, 0.72, 0.0]
+
+[[skeleton.joints]]
+id = "spine"
+parent = "pelvis"
+pos = [0.0, 0.24, 0.01]
+
+[[skeleton.joints]]
+id = "chest"
+parent = "spine"
+pos = [0.0, 0.18, 0.0]
+
+[[skeleton.joints]]
+id = "neck"
+parent = "chest"
+pos = [0.0, 0.32, 0.03]
+
+[[skeleton.joints]]
+id = "head"
+parent = "neck"
+pos = [0.0, 0.06, 0.1]
+
+# The jaw's hinge, behind the mouth: the head below the mouth turns on it.
+[[skeleton.joints]]
+id = "jaw"
+parent = "head"
+pos = [0.0, -0.02, -0.05]
+
+[[skeleton.joints]]
+id = "shoulder_l"
+parent = "chest"
+pos = [0.2, 0.18, 0.0]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "elbow_l"
+parent = "shoulder_l"
+pos = [0.25, -0.21, 0.02]
+twist = 1
+
+[[skeleton.joints]]
+id = "hand_l"
+parent = "elbow_l"
+pos = [0.17, -0.25, 0.06]
+
+[[skeleton.joints]]
+id = "hip_l"
+parent = "pelvis"
+pos = [0.14, 0.04, 0.0]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "knee_l"
+parent = "hip_l"
+pos = [0.02, -0.34, 0.04]
+
+[[skeleton.joints]]
+id = "ankle_l"
+parent = "knee_l"
+pos = [0.0, -0.31, -0.02]
+
+[[skeleton.joints]]
+id = "sole_l"
+parent = "ankle_l"
+pos = [0.0, -0.11, 0.0]
+
+# --- body -----------------------------------------------------------------
+
+[[parts]]
+id = "body"
+kind = "sweep"
+joints = ["pelvis", "spine", "chest", "neck"]
+bind = "smooth"
+material = "stone"
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.25, 0.18] },
+  { t = 0.15, poly = "oval", scale = [0.28, 0.21] },
+  { t = 0.4, poly = "oval", scale = [0.29, 0.22] },
+  { t = 0.65, poly = "oval", scale = [0.34, 0.23] },
+  { t = 0.82, poly = "oval", scale = [0.33, 0.21] },
+  { t = 0.94, poly = "oval", scale = [0.2, 0.15] },
+  { t = 1.0, poly = "oval", scale = [0.11, 0.1] },
+]
+
+[[parts]]
+id = "leg_l"
+kind = "sweep"
+joints = ["hip_l", "knee_l", "ankle_l", "sole_l"]
+bind = "smooth"
+material = "stone"
+join = { part = "body", at = "hip" }
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.13, 0.13] },
+  { t = 0.15, poly = "oval", scale = [0.135, 0.14] },
+  { t = 0.4, poly = "oval", scale = [0.12, 0.125] },
+  { t = 0.47, poly = "oval", scale = [0.11, 0.115] },
+  { t = 0.6, poly = "oval", scale = [0.115, 0.12] },
+  { t = 0.8, poly = "oval", scale = [0.105, 0.11] },
+  { t = 0.9, poly = "oval", scale = [0.12, 0.15] },
+  { t = 1.0, poly = "oval", scale = [0.13, 0.17], crease = 2 },
+]
+
+[[parts]]
+id = "arm_l"
+kind = "sweep"
+joints = ["shoulder_l", "elbow_l", "hand_l"]
+bind = "smooth"
+material = "stone"
+join = "body"
+mirror_x = true
+mitten = { length = 0.3, scale = [0.11, 0.065], palm = 0.45, curl = 30, toward = [-1.0, -0.3, 0.0], thumb = { length = 0.11, spread = 50, curl = 20 } }
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.12, 0.12] },
+  { t = 0.2, poly = "oval", scale = [0.12, 0.115] },
+  { t = 0.45, poly = "oval", scale = [0.1, 0.1] },
+  { t = 0.52, poly = "oval", scale = [0.1, 0.1] },
+  { t = 0.7, poly = "oval", scale = [0.13, 0.12] },
+  { t = 0.88, poly = "oval", scale = [0.12, 0.11] },
+  { t = 1.0, poly = "oval", scale = [0.105, 0.095] },
+]
+
+# --- head -----------------------------------------------------------------
+
+[[parts]]
+id = "head"
+kind = "sweep"
+joints = ["head"]
+path = [[0.0, -0.1, 0.0], [0.0, 0.22, 0.0]]
+bind = "rigid"
+material = "stone"
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.11, 0.115], crease = 1 },
+  { t = 0.15, poly = "oval", scale = [0.135, 0.14] },
+  { t = 0.35, poly = "oval", scale = [0.14, 0.145] },
+  { t = 0.65, poly = "oval", scale = [0.145, 0.14] },
+  { t = 0.87, poly = "oval", scale = [0.13, 0.12] },
+  { t = 1.0, poly = "oval", scale = [0.085, 0.08], crease = 1 },
+]
+
+# The mouth opens with the jaw: the head below it follows `jaw`.
+[head]
+part = "head"
+eyes = { t = 0.66, angle = 58, radius = 0.03, depth = 0.055, material = "socket", eyeball = { material = "glow", size = 0.75 } }
+mouth = { t = 0.27, angle = 90, size = [0.065, 0.016], depth = 0.035, material = "mouth", jaw = "jaw" }
+
+# --- armor ----------------------------------------------------------------
+# Plates laid over the skin; each follows the skin under it, so it bends
+# with the body and keeps its gap.
+
+[[parts]]
+id = "chest_plate"
+kind = "offset_shell"
+bind = "follow"
+material = "bronze"
+region = { part = "body", t = [0.5, 0.86], angle = [35, 145], offset = 0.012 }
+solidify = { thickness = 0.02, rim_crease = 2.5 }
+
+[[parts]]
+id = "pauldron_l"
+kind = "offset_shell"
+bind = "follow"
+material = "bronze"
+mirror_x = true
+region = { part = "arm_l", t = [0.1, 0.38], angle = [-100, 100], offset = 0.02 }
+solidify = { thickness = 0.02, rim_crease = 2.5 }
+
+[[parts]]
+id = "shin_guard_l"
+kind = "offset_shell"
+bind = "follow"
+material = "bronze"
+mirror_x = true
+region = { part = "leg_l", t = [0.56, 0.78], angle = [40, 140], offset = 0.012 }
+solidify = { thickness = 0.016, rim_crease = 2.5 }
+
+# --- materials --------------------------------------------------------------
+
+[materials.stone]
+base = "#8C857B"
+roughness = 0.92
+
+[materials.bronze]
+base = "#B07A3E"
+roughness = 0.38
+metallic = 0.85
+
+[materials.socket]
+base = "#2A2522"
+roughness = 0.9
+
+[materials.glow]
+base = "#8FE9FF"
+roughness = 0.3
+
+[materials.mouth]
+base = "#1E1A18"
+roughness = 0.95

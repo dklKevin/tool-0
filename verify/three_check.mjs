@@ -8,7 +8,10 @@
 // Pose "move": tilt one bone 30 degrees about world Z at its joint and lift it
 // 0.1 m (the bone defaults to the middle of the skeleton).
 // Pose "bend" (chains only): turn every interior joint 20 degrees about world
-// up, so the whole skeleton curls.
+// up, so the whole skeleton curls. A face rig's bones (listed in the head
+// node's extras) are left out: they pull the face, they do not bend.
+// Poses "expressions" (with a face rig): each expression from the bind pose,
+// its bones moved and turned as the extras give.
 //
 // Checks, for each pose:
 //   skin_error_m   three.js vs blend skinning from JOINTS_0/WEIGHTS_0 and the
@@ -110,13 +113,24 @@ function measure() {
   });
   let seamGap = 0;
   for (const g of seamGroups) for (const v of g.slice(1)) seamGap = Math.max(seamGap, posed[v].distanceTo(posed[g[0]]));
-  let grow = 0, shrink = Infinity;
+  let grow = 0, shrink = Infinity, growAt = 0, shrinkAt = 0;
   for (const [a, b] of edges) {
     const r = posed[a].distanceTo(posed[b]) / rest[a].distanceTo(rest[b]);
-    grow = Math.max(grow, r);
-    shrink = Math.min(shrink, r);
+    if (r > grow) { grow = r; growAt = a; }
+    if (r < shrink) { shrink = r; shrinkAt = a; }
   }
-  return { skin_error_m: skinError, seam_gap_m: seamGap, largest_move_m: +moved.toFixed(4), stretch: [+shrink.toFixed(3), +grow.toFixed(3)] };
+  // The bone that most moves the vertex at each extreme, to say where it is.
+  const mainBone = (v) => {
+    const { mesh, i } = verts[v];
+    const joints = mesh.geometry.attributes.skinIndex, weights = mesh.geometry.attributes.skinWeight;
+    let best = 0;
+    for (let k = 1; k < 4; k++) if (weights.getComponent(i, k) > weights.getComponent(i, best)) best = k;
+    return mesh.skeleton.bones[joints.getComponent(i, best)].name;
+  };
+  return {
+    skin_error_m: skinError, seam_gap_m: seamGap, largest_move_m: +moved.toFixed(4),
+    stretch: [+shrink.toFixed(3), +grow.toFixed(3)], stretch_at: [mainBone(shrinkAt), mainBone(growAt)],
+  };
 }
 
 // Pose "authored": as loaded.
@@ -149,11 +163,27 @@ const move = measure();
 reset();
 
 // Pose "bend".
+const face = bones.find((b) => b.userData.face)?.userData.face;
+const faceBones = new Set(face?.bones ?? []);
+const bent = named.slice(1, -1).filter((b) => !faceBones.has(b.name));
 let bend = null;
 if (isChain) {
   const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(20));
-  named.slice(1, -1).forEach((b) => b.quaternion.premultiply(turn));
+  bent.forEach((b) => b.quaternion.premultiply(turn));
   bend = measure();
+  reset();
+}
+
+// Poses "expressions".
+const expressions = {};
+for (const [name, moves] of Object.entries(face?.expressions ?? {})) {
+  for (const m of moves) {
+    const b = bones.find((x) => x.name === m.joint);
+    if (!b) fail(`expression ${name} moves ${m.joint}, which is not a bone`);
+    b.position.add(new THREE.Vector3(...m.translation));
+    b.quaternion.multiply(new THREE.Quaternion(...m.rotation));
+  }
+  expressions[name] = measure();
   reset();
 }
 
@@ -169,7 +199,8 @@ const box = new THREE.Box3();
 for (const m of meshes) box.union(new THREE.Box3().setFromBufferAttribute(m.geometry.attributes.position));
 const result = {
   ok: restError < 1e-5 && bindError < 1e-6 && poseOk(authored) && poseOk(move) && move.largest_move_m > 0.05 &&
-    (!bend || (poseOk(bend) && bend.largest_move_m > 0.05 && bend.stretch[0] > 0.5 && bend.stretch[1] < 2)),
+    (!bend || (poseOk(bend) && bend.largest_move_m > 0.05 && bend.stretch[0] > 0.5 && bend.stretch[1] < 2)) &&
+    Object.values(expressions).every((p) => poseOk(p) && p.largest_move_m > 0.001),
   three: `r${THREE.REVISION}`,
   meshes: meshes.length,
   vertices: count,
@@ -189,7 +220,8 @@ const result = {
   bind_offset_error_m: bindError,
   authored_pose: { bones_posed: bonesPosed, ...authored },
   move: { bone: boneName, ...move },
-  ...(bend ? { bend: { joints: named.length - 2, degrees_each: 20, ...bend } } : {}),
+  ...(bend ? { bend: { joints: bent.length, face_bones_left_out: faceBones.size, degrees_each: 20, ...bend } } : {}),
+  ...(face ? { expressions } : {}),
 };
 console.log(JSON.stringify(result, null, 2));
 process.exit(result.ok ? 0 : 1);

@@ -37,6 +37,10 @@
     "stretch": [
       1,
       1
+    ],
+    "stretch_at": [
+      "spine_02",
+      "spine_01"
     ]
   },
   "move": {
@@ -47,10 +51,15 @@
     "stretch": [
       0.445,
       2.244
+    ],
+    "stretch_at": [
+      "spine_02",
+      "spine_02"
     ]
   },
   "bend": {
     "joints": 7,
+    "face_bones_left_out": 0,
     "degrees_each": 20,
     "skin_error_m": 0,
     "seam_gap_m": 0,
@@ -58,6 +67,10 @@
     "stretch": [
       0.822,
       1.184
+    ],
+    "stretch_at": [
+      "spine_02",
+      "spine_01"
     ]
   }
 }

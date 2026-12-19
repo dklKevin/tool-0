@@ -1,2 +1,1 @@
-    Checking tool-0 v0.1.0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.28s
+    Finished `release` profile [optimized] target(s) in 1.35s

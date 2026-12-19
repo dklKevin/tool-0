@@ -1,0 +1,35 @@
+status: ok
+glb: examples/adventurer.glb
+glb_bytes: 2062608
+character: adventurer
+budgets:
+  tris: 47816
+  tris_max: 50000
+  bones: 58
+  bones_max: 256
+  influences: 4
+  influences_max: 4
+geometry:
+  parts: 36
+  vertices: 27307
+  subdivisions: 1
+  surface_tolerance_mm: 0.684
+  height_m: 1.7495
+  target_height_m: 1.75
+  non_manifold_edges: 0
+  degenerate_tris: 0
+surface:
+  uv_sets: 1
+  textures: 0
+  texture_px: 0
+  texture_px_max: 2048
+bend:
+  joints_tested: 51
+  worst_pinch: 0.0438
+  worst_pinch_joint: shoulder_r
+  most_overlaps: 94
+  most_overlaps_joint: shoulder_l
+  most_shell_overlaps: 0
+  shortest_edge: 0.0267
+  longest_edge: 3.6838
+warnings: 0

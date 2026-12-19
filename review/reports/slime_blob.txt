@@ -21,4 +21,5 @@ surface:
   uv_sets: 1
   textures: 0
   texture_px: 0
+  texture_px_max: 2048
 warnings: 0

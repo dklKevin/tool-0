@@ -31,6 +31,10 @@
     "stretch": [
       1,
       1
+    ],
+    "stretch_at": [
+      "head",
+      "neck"
     ]
   },
   "move": {
@@ -41,10 +45,15 @@
     "stretch": [
       0.882,
       1.877
+    ],
+    "stretch_at": [
+      "body_05",
+      "body_05"
     ]
   },
   "bend": {
     "joints": 12,
+    "face_bones_left_out": 0,
     "degrees_each": 20,
     "skin_error_m": 0,
     "seam_gap_m": 0,
@@ -52,6 +61,10 @@
     "stretch": [
       0.824,
       1.303
+    ],
+    "stretch_at": [
+      "neck",
+      "neck"
     ]
   }
 }

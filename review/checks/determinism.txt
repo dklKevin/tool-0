@@ -4,3 +4,7 @@ fish debug=release
 robot debug=release
 beetle debug=release
 lizard debug=release
+golem debug=release
+adventurer debug=release
+knight debug=release
+moth_knight debug=release

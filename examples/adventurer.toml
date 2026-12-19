@@ -1,0 +1,325 @@
+# Level 8: a stylized human adventurer. One sweep runs from the pelvis to
+# the crown, with the face cut into it: eyes with lids that blink, an iris
+# and pupil on each eyeball, and lips round a mouth that opens with its jaw.
+# Legs leave the torso at the hips; arms join the shoulders and end in
+# five-finger hands. Clothes are covers laid over the joined skin (a
+# tunic, trousers and a belt), the hair is a cap with chunks swept over it,
+# and the brows are short chunks. The palette's colours, gradient and
+# baked crevice and edge shading colour every vertex.
+# Every sweep is an "oval": tool-0 chooses its corners and rings, and the
+# triangle count follows from the shapes. Written by hand, without a
+# helper script.
+#
+# Axes: +Y up, +Z front, +X the adventurer's left. Metres.
+
+[meta]
+name = "adventurer"
+target_height_m = 1.75
+
+# The palette: tunic (primary), trousers (secondary), belt (accent).
+[palette]
+primary = "#4E7A3A"
+secondary = "#6B4E33"
+accent = "#8A6A2A"
+gradient = [0.8, 1.0]
+crevices = 0.6
+edges = 0.2
+
+# Skeleton. The head joint sits at the base of the skull, so the whole
+# face rides on the head bone.
+[[skeleton.joints]]
+id = "pelvis"
+parent = "root"
+pos = [0.0, 0.93, 0.0]
+
+[[skeleton.joints]]
+id = "spine"
+parent = "pelvis"
+pos = [0.0, 0.18, -0.01]
+
+[[skeleton.joints]]
+id = "chest"
+parent = "spine"
+pos = [0.0, 0.17, 0.0]
+
+[[skeleton.joints]]
+id = "neck"
+parent = "chest"
+pos = [0.0, 0.19, 0.0]
+
+[[skeleton.joints]]
+id = "head"
+parent = "neck"
+pos = [0.0, 0.07, 0.012]
+
+[[skeleton.joints]]
+id = "head_top"
+parent = "head"
+pos = [0.0, 0.21, 0.0]
+
+[[skeleton.joints]]
+id = "jaw"
+parent = "head"
+pos = [0.0, 0.025, -0.01]
+
+[[skeleton.joints]]
+id = "shoulder_l"
+parent = "chest"
+pos = [0.15, 0.15, -0.01]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "elbow_l"
+parent = "shoulder_l"
+pos = [0.2, -0.2, -0.01]
+twist = 1
+
+[[skeleton.joints]]
+id = "hand_l"
+parent = "elbow_l"
+pos = [0.17, -0.17, 0.03]
+
+[[skeleton.joints]]
+id = "hip_l"
+parent = "pelvis"
+pos = [0.09, 0.03, 0.0]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "knee_l"
+parent = "hip_l"
+pos = [0.01, -0.43, 0.02]
+
+[[skeleton.joints]]
+id = "ankle_l"
+parent = "knee_l"
+pos = [0.0, -0.42, -0.03]
+
+[[skeleton.joints]]
+id = "heel_l"
+parent = "ankle_l"
+pos = [0.0, -0.06, 0.0]
+
+# Pelvis to crown in one sweep; the face is cut into it (see [head]).
+[[parts]]
+id = "body"
+kind = "sweep"
+joints = ["pelvis", "spine", "chest", "neck", "head", "head_top"]
+bind = "smooth"
+material = "skin"
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.14, 0.1] },
+  { t = 0.08, poly = "oval", scale = [0.152, 0.108] },
+  { t = 0.2, poly = "oval", scale = [0.13, 0.092] },
+  { t = 0.33, poly = "oval", scale = [0.14, 0.098] },
+  { t = 0.45, poly = "oval", scale = [0.155, 0.105] },
+  { t = 0.56, poly = "oval", scale = [0.16, 0.1] },
+  { t = 0.63, poly = "oval", scale = [0.125, 0.085] },
+  { t = 0.67, poly = "oval", scale = [0.062, 0.06] },
+  { t = 0.72, poly = "oval", scale = [0.058, 0.06] },
+  { t = 0.755, poly = "oval", scale = [0.075, 0.09] },
+  { t = 0.8, poly = "oval", scale = [0.09, 0.103] },
+  { t = 0.86, poly = "oval", scale = [0.098, 0.108] },
+  { t = 0.93, poly = "oval", scale = [0.097, 0.106] },
+  { t = 0.975, poly = "oval", scale = [0.08, 0.088] },
+  { t = 1.0, poly = "oval", scale = [0.04, 0.045] },
+]
+
+[[parts]]
+id = "nose"
+kind = "sweep"
+joints = ["head"]
+path = [[0.0, 0.115, 0.088], [0.0, 0.095, 0.118], [0.0, 0.074, 0.136]]
+bind = "rigid"
+material = "skin"
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.008, 0.008] },
+  { t = 0.45, poly = "oval", scale = [0.009, 0.01] },
+  { t = 0.82, poly = "oval", scale = [0.016, 0.013] },
+  { t = 1.0, poly = "oval", scale = [0.014, 0.009] },
+]
+
+[[parts]]
+id = "ear_l"
+kind = "sweep"
+joints = ["head"]
+path = [[0.098, 0.062, -0.004], [0.106, 0.092, -0.012], [0.102, 0.122, -0.02]]
+bind = "rigid"
+material = "skin"
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.007, 0.012] },
+  { t = 0.35, poly = "oval", scale = [0.008, 0.022] },
+  { t = 0.75, poly = "oval", scale = [0.008, 0.024] },
+  { t = 1.0, poly = "oval", scale = [0.007, 0.014] },
+]
+
+[[parts]]
+id = "leg_l"
+kind = "sweep"
+joints = ["hip_l", "knee_l", "ankle_l", "heel_l"]
+bind = "smooth"
+material = "skin"
+join = { part = "body", at = "hip" }
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.085, 0.09] },
+  { t = 0.12, poly = "oval", scale = [0.088, 0.09] },
+  { t = 0.33, poly = "oval", scale = [0.07, 0.072] },
+  { t = 0.48, poly = "oval", scale = [0.055, 0.058] },
+  { t = 0.6, poly = "oval", scale = [0.058, 0.062] },
+  { t = 0.8, poly = "oval", scale = [0.042, 0.045] },
+  { t = 0.94, poly = "oval", scale = [0.038, 0.04] },
+  { t = 1.0, poly = "oval", scale = [0.036, 0.04] },
+]
+
+[[parts]]
+id = "arm_l"
+kind = "sweep"
+joints = ["shoulder_l", "elbow_l", "hand_l"]
+bind = "smooth"
+material = "skin"
+join = "body"
+mirror_x = true
+hand = { length = 0.185, scale = [0.042, 0.015], palm = 0.5, fingers = 4, spread = 8, curl = 30, toward = [-0.75, -0.65, 0.0], thumb = { length = 0.065, spread = 40, curl = 20 } }
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.05, 0.05] },
+  { t = 0.15, poly = "oval", scale = [0.052, 0.05] },
+  { t = 0.35, poly = "oval", scale = [0.045, 0.043] },
+  { t = 0.54, poly = "oval", scale = [0.038, 0.037] },
+  { t = 0.65, poly = "oval", scale = [0.041, 0.038] },
+  { t = 0.85, poly = "oval", scale = [0.033, 0.026] },
+  { t = 1.0, poly = "oval", scale = [0.028, 0.019] },
+]
+
+[[parts]]
+id = "boot_l"
+kind = "sweep"
+joints = ["ankle_l"]
+path = [[0.0, -0.05, -0.07], [0.0, -0.055, 0.03], [0.0, -0.065, 0.15]]
+bind = "rigid"
+material = "leather"
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.04, 0.04], crease = 1 },
+  { t = 0.2, poly = "oval", scale = [0.046, 0.05] },
+  { t = 0.6, poly = "oval", scale = [0.05, 0.042] },
+  { t = 0.9, poly = "oval", scale = [0.046, 0.032] },
+  { t = 1.0, poly = "oval", scale = [0.036, 0.025], crease = 1 },
+]
+
+[head]
+part = "body"
+eyes = { t = 0.88, angle = 64, radius = 0.024, depth = 0.04, material = "socket", eyeball = { material = "eye", size = 0.72, iris = { material = "iris", size = 0.52 }, pupil = { material = "pupil" } }, lids = { open = 0.85 } }
+mouth = { t = 0.79, angle = 90, size = [0.026, 0.011], depth = 0.02, material = "mouth", jaw = "jaw", lips = { thickness = 0.0065, material = "lips" } }
+
+[materials.skin]
+base = "#E8B096"
+roughness = 0.6
+
+[materials.eye]
+base = "#F2EEE8"
+roughness = 0.2
+
+[materials.socket]
+base = "#8A4E44"
+roughness = 0.7
+
+[materials.iris]
+base = "#3F7A5A"
+roughness = 0.3
+
+[materials.pupil]
+base = "#101214"
+roughness = 0.2
+
+[materials.lips]
+base = "#C9806E"
+roughness = 0.45
+
+[materials.mouth]
+base = "#5A2A2A"
+roughness = 0.8
+
+[materials.leather]
+base = "#5B3A24"
+roughness = 0.7
+
+# Clothes: covers over the joined skin, each lying on the ones listed
+# before it (the tunic over the trousers, the belt over both). A cover over
+# a mirrored limb covers its mirror too. Skin deep under a cover is left
+# out, and so is any cover deep under a later one.
+[[parts]]
+id = "trousers"
+kind = "offset_shell"
+bind = "follow"
+material = "trousers"
+cover = { offset = 0.003, over = [{ part = "body", t = [0.0, 0.13] }, { part = "leg_l", t = [0.0, 0.86] }] }
+solidify = { thickness = 0.003, rim_crease = 1.0 }
+
+
+[[parts]]
+id = "tunic"
+kind = "offset_shell"
+bind = "follow"
+material = "tunic"
+cover = { offset = 0.002, over = [{ part = "body", t = [0.06, 0.70] }, { part = "arm_l", t = [0.0, 0.42] }] }
+solidify = { thickness = 0.004, rim_crease = 1.5 }
+[[parts]]
+id = "belt"
+kind = "offset_shell"
+bind = "follow"
+material = "belt"
+cover = { offset = 0.001, over = [{ part = "body", t = [0.1, 0.135] }] }
+solidify = { thickness = 0.008, rim_crease = 2.5 }
+
+[[parts]]
+id = "hair_cap"
+kind = "offset_shell"
+bind = "follow"
+material = "hair"
+cover = { offset = 0.002, over = [{ part = "body", t = [0.95, 1.0] }, { part = "body", t = [0.865, 0.95], angle = [150, 390] }] }
+solidify = { thickness = 0.008, rim_crease = 0.5 }
+
+[materials.tunic]
+base = "primary"
+roughness = 0.85
+
+[materials.trousers]
+base = "secondary"
+roughness = 0.9
+
+[materials.belt]
+base = "accent"
+roughness = 0.55
+
+[materials.hair]
+base = "#5A3A22"
+roughness = 0.7
+
+# Hair: chunks rooted along curves on the head, draping over the cap.
+[[parts]]
+id = "fringe"
+kind = "curve_array"
+bind = "rigid"
+joints = ["head"]
+material = "hair"
+array = { part = "body", curve = [[0.985, 45], [0.99, 90], [0.985, 135]], count = 5, length = [0.08, 0.06], width = 0.027, thickness = 0.006, lift = 0.011, swing = [-30, 30] }
+
+[[parts]]
+id = "locks_l"
+kind = "curve_array"
+bind = "rigid"
+joints = ["head"]
+material = "hair"
+mirror_x = true
+array = { part = "body", curve = [[0.975, 35], [0.97, 0], [0.97, -40], [0.975, -85]], count = 4, length = [0.1, 0.15], width = [0.03, 0.036], thickness = 0.007, lift = 0.011, swing = [-10, 5] }
+
+[[parts]]
+id = "brow_l"
+kind = "curve_array"
+bind = "rigid"
+joints = ["head"]
+material = "hair"
+mirror_x = true
+array = { part = "body", curve = [[0.915, 80], [0.922, 64], [0.914, 48]], count = 2, length = 0.026, width = 0.006, thickness = 0.0025, lift = 0.0015, swing = -78 }

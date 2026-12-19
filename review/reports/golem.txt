@@ -1,0 +1,36 @@
+status: ok
+glb: examples/golem.glb
+glb_bytes: 1582088
+character: golem
+budgets:
+  tris: 45336
+  tris_max: 50000
+  bones: 27
+  bones_max: 256
+  influences: 4
+  influences_max: 4
+geometry:
+  parts: 11
+  vertices: 24989
+  subdivisions: 1
+  surface_tolerance_mm: 0.271
+  height_m: 1.74
+  target_height_m: 1.74
+  non_manifold_edges: 0
+  degenerate_tris: 0
+surface:
+  uv_sets: 1
+  textures: 0
+  texture_px: 0
+  texture_px_max: 2048
+bend:
+  joints_tested: 19
+  worst_pinch: 0.0193
+  worst_pinch_joint: chest
+  most_overlaps: 200
+  most_overlaps_joint: chest
+  most_shell_overlaps: 60
+  most_shell_overlaps_joint: shoulder_l
+  shortest_edge: 0.0449
+  longest_edge: 8.4284
+warnings: 0

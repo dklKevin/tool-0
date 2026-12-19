@@ -31,6 +31,10 @@
       <option value="/examples/robot.glb">robot (level 4)</option>
       <option value="/examples/beetle.glb">beetle (level 5)</option>
       <option value="/examples/lizard.glb">lizard (level 6)</option>
+      <option value="/examples/golem.glb">golem (level 7)</option>
+      <option value="/examples/adventurer.glb">adventurer (level 8)</option>
+      <option value="/examples/knight.glb">knight (level 9)</option>
+      <option value="/examples/moth_knight.glb">moth knight (level 10)</option>
     </select>
   </label>
   <label id="motion-row" hidden>motion <select id="motion"><option value="none">none</option></select></label>
@@ -39,7 +43,13 @@
   <label id="bend-row" hidden>bend <input id="bend" type="range" min="-30" max="30" value="0"></label>
   <label id="flap-row" hidden>flap <input id="flap" type="range" min="-45" max="45" value="0"></label>
   <label id="twist-row" hidden>twist <input id="twist" type="range" min="-90" max="90" value="0"></label>
-  <label id="spring-row" hidden>springy tail <input id="spring" type="checkbox" checked></label>
+  <label id="grip-row" hidden>grip <input id="grip" type="range" min="0" max="100" value="0"></label>
+  <label id="jaw-row" hidden>jaw <input id="jaw" type="range" min="0" max="100" value="0"></label>
+  <label id="blink-row" hidden>blink <input id="blink" type="range" min="0" max="100" value="0"></label>
+  <label id="expr-row" hidden>expression <select id="expr"><option value="none">none</option></select></label>
+  <label id="amount-row" hidden>amount <input id="amount" type="range" min="0" max="100" value="100"></label>
+  <label id="spring-row" hidden><span id="spring-name">springy tail</span> <input id="spring" type="checkbox" checked></label>
+  <label id="lod-row" hidden>detail level <select id="lod"></select></label>
   <div id="posed" hidden>
     <label>authored pose <input id="authored" type="checkbox" checked></label>
   </div>
@@ -101,10 +111,11 @@ document.getElementById('posed').hidden = authoredQ.every((q) => Math.abs(Math.a
 const isBone = (b) => b && b.isBone;
 // Twist bones (glTF extras: which joint drives them, by what share) lie
 // along a limb's bone; they are not joints of the limb.
-const isJoint = (b) => isBone(b) && !b.userData.twist;
+const isJoint = (b) => isBone(b) && !b.userData.twist && !b.userData.helper;
 const side = (b) => /_[lr]$/.test(b.name);
 // Limbs: a left-side joint hanging from the centre, with at least two more
-// joints below it (shoulder, elbow, hand). Each pairs with its mirror.
+// joints below it (shoulder, elbow, hand). Each pairs with its mirror. A
+// chain with spring joints in it (a wing's veins, an antenna) is no limb.
 const limbFrom = (top) => {
   const out = [top];
   for (let b = top; b.children.some(isJoint);) {
@@ -117,16 +128,19 @@ const byName = Object.fromEntries(bones.map((b) => [b.name, b]));
 const pairs = bones
   .filter((b) => b.name.endsWith('_l') && !side(b.parent) && byName[b.name.replace(/_l$/, '_r')])
   .map((b) => ({ l: limbFrom(b), r: limbFrom(byName[b.name.replace(/_l$/, '_r')]) }))
-  .filter((p) => p.l.length >= 3 && p.r.length === p.l.length);
+  .filter((p) => p.l.length >= 3 && p.r.length === p.l.length && !p.l.some((b) => b.userData.spring));
+// Wings: the hinges a wing's spring chains fan out from, on either side.
+const wings = bones.filter((b) => side(b) && !b.userData.spring && b.children.filter(isJoint).length >= 2 && b.children.filter(isJoint).every((c) => c.userData.spring));
 const worldY = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).y;
 // Heights are read in the bind pose, then the saved pose is put back.
 bones.forEach((b) => b.quaternion.identity());
 gltf.scene.updateMatrixWorld(true);
-// Three or more pairs: every pair is a leg, front to back (an insect or a
-// crab). Otherwise the pair whose ends are lowest are the legs and the
-// others are arms.
+// Three or more pairs that end below the body: every pair is a leg, front
+// to back (an insect or a crab). Otherwise the pair whose ends are lowest
+// are the legs and the others are arms (two pairs of them on a four-armed
+// body).
 const worldZ = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).z;
-const manyLegs = pairs.length >= 3;
+const manyLegs = pairs.filter((p) => worldY(p.l.at(-1)) < worldY(first)).length >= 3;
 if (manyLegs) pairs.sort((a, b) => worldZ(b.l[0]) - worldZ(a.l[0]));
 else pairs.sort((a, b) => worldY(a.l.at(-1)) - worldY(b.l.at(-1)));
 // Two pairs that both reach the ground are four legs (a lizard, a dog);
@@ -136,6 +150,8 @@ const fourLegs = pairs.length === 2 && worldY(pairs[1].l.at(-1)) - groundY < 0.0
 if (fourLegs) pairs.sort((a, b) => worldZ(b.l[0]) - worldZ(a.l[0]));
 const legs = pairs.length && !manyLegs && !fourLegs ? pairs[0] : null;
 const arms = manyLegs || fourLegs ? [] : pairs.slice(1);
+// The arm pair that waves: the one whose shoulders are highest.
+const waving = arms.length ? arms.reduce((a, b) => (worldY(b.l[0]) > worldY(a.l[0]) ? b : a)) : null;
 const head = bones.find((b) => b.name === 'head');
 const jaw = bones.find((b) => b.name === 'jaw');
 // Ankle height in the bind pose: a walk keeps the lowest foot there.
@@ -153,25 +169,71 @@ for (let b = first; b.children.some(isBone);) {
 const isChain = !pairs.length && chain.length > 2;
 // Fins and other mirrored joints along a chain body.
 const sides = isChain ? bones.filter(side) : [];
+// Mitten finger and thumb joints, each with the axis that closes the hand.
+const grips = bones.filter((b) => b.userData.grip);
+// Eyelid joints, each with the axis and angle that close the eye.
+const lids = bones.filter((b) => b.userData.blink);
+// A face rig (glTF extras on the head's node): its expressions, each a
+// list of bone moves from the bind pose, and the eyes' bones.
+const faceNode = bones.find((b) => b.userData.face);
+const expressions = faceNode ? faceNode.userData.face.expressions : {};
+const expressionNames = Object.keys(expressions);
+const eyes = ['eye_l', 'eye_r'].map((n) => byName[n]).filter(Boolean);
+const bindP = bones.map((b) => b.position.clone());
 const body = manyLegs ? 'many-legged' : fourLegs ? 'four-legged' : legs ? 'limbed' : isChain ? (sides.length ? 'finned chain' : 'chain') : 'single bone';
 const motions = manyLegs
   ? ['walk', ...(head ? ['nod'] : [])]
   : fourLegs
     ? ['walk', ...(jaw ? ['snap'] : [])]
     : legs
-      ? ['walk', ...(arms.length ? ['wave'] : [])]
+      ? ['walk', ...(arms.length ? ['wave'] : []), ...(wings.length ? ['flap'] : []), ...(grips.length ? ['grip'] : []), ...(jaw ? ['talk'] : []), ...(lids.length ? ['blink'] : []), ...(expressionNames.length ? ['emote'] : [])]
       : isChain
         ? [sides.length ? 'swim' : 'slither']
         : [];
 // Twist bones and the joints that drive them; spring bones, parents first.
 const twisters = bones.filter((b) => b.userData.twist);
+// Helper bones turn by a share of their driver's turn from the bind pose.
+const helpers = bones.filter((b) => b.userData.helper);
+const followDrivers = () => {
+  for (const b of helpers) b.quaternion.identity().slerp(byName[b.userData.helper.driver].quaternion, b.userData.helper.share);
+};
 const springs = bones.filter((b) => b.userData.spring && b.children.some(isJoint));
 for (const m of motions) document.getElementById('motion').add(new Option(m, m));
 document.getElementById('motion-row').hidden = motions.length === 0;
 document.getElementById('bend-row').hidden = !isChain;
-document.getElementById('flap-row').hidden = sides.length === 0;
+document.getElementById('flap-row').hidden = sides.length === 0 && wings.length === 0;
 document.getElementById('twist-row').hidden = twisters.length === 0;
+document.getElementById('grip-row').hidden = grips.length === 0;
+document.getElementById('blink-row').hidden = lids.length === 0;
+// A jaw slider where no motion of the body already works the jaw by itself.
+document.getElementById('jaw-row').hidden = !jaw || !legs;
 document.getElementById('spring-row').hidden = springs.length === 0;
+for (const n of expressionNames) document.getElementById('expr').add(new Option(n, n));
+document.getElementById('expr-row').hidden = expressionNames.length === 0;
+document.getElementById('amount-row').hidden = expressionNames.length === 0;
+// A cloth's spring bones sway it; a tail's swing the tail; a wing's and an
+// antenna's trail as they move.
+if (springs.length && !springs.every((b) => /tail/.test(b.name)))
+  document.getElementById('spring-name').textContent = springs.some((b) => /wing|antenna/.test(b.name)) ? 'springy wings and antennae' : 'swaying cloth';
+
+// Lower detail levels (MSFT_lod): their nodes are outside the scene, so
+// load them on the same skeleton and show one level at a time.
+const lodIds = gltf.parser.json.nodes[0].extensions?.MSFT_lod?.ids ?? [];
+const levels = [meshes.slice()];
+for (const id of lodIds) {
+  const node = await gltf.parser.getDependency('node', id);
+  gltf.scene.add(node);
+  const level = [];
+  node.traverse((o) => { if (o.isSkinnedMesh) { level.push(o); o.castShadow = true; } });
+  levels.push(level);
+}
+const showLevel = (k) => levels.forEach((level, i) => level.forEach((m) => { m.visible = i === k; }));
+showLevel(0);
+for (let k = 0; k < levels.length; k++) {
+  const tris = levels[k].reduce((n, m) => n + m.geometry.index.count / 3, 0);
+  document.getElementById('lod').add(new Option(`${k}: ${tris} triangles`, String(k)));
+}
+document.getElementById('lod-row').hidden = levels.length < 2;
 
 // Frame the model.
 const box = new THREE.Box3();
@@ -191,7 +253,15 @@ controls.update();
 
 document.getElementById('title').textContent = `${gltf.asset.generator}: ${gltf.parser.json.nodes[0].name}`;
 const sum = (f) => meshes.reduce((n, m) => n + f(m), 0);
-const textures = meshes.filter((m) => m.material.map).map((m) => `${m.material.name} ${m.material.map.image.width}px`);
+// Textures, each counted once however many materials share it.
+const maps = new Map();
+for (const m of meshes) {
+  for (const key of ['map', 'normalMap', 'roughnessMap', 'aoMap', 'emissiveMap']) {
+    const t = m.material[key];
+    if (t) maps.set(t.source.uuid, `${t.name || key} ${t.image.width}px`);
+  }
+}
+const textures = [...maps.values()];
 document.getElementById('stats').textContent =
   `${sum((m) => m.geometry.attributes.position.count)} vertices\n${sum((m) => m.geometry.index.count / 3)} triangles\n` +
   `${bones.length + 1} bones (${first.name} … ${bones[bones.length - 1].name}), ${body}` +
@@ -246,14 +316,27 @@ const tripod = (time) => {
   first.position.y += 0.0006 * Math.abs(Math.sin(2 * phase));
 };
 
+// Flap: each wing beats about the body's long axis from its hinge, the two
+// sides mirrored, the hind wing a little behind the fore; `angle` is added
+// to every stroke (the slider holds the wings there).
+const flapWings = (time, angle) => {
+  const beat = time * 2 * Math.PI * 1.4;
+  for (const b of wings) {
+    const lag = /hind/.test(b.name) ? 0.5 : 0;
+    const stroke = time === null ? 0 : 0.55 * Math.sin(beat - lag) + 0.15;
+    turn(b, Z, (b.name.endsWith('_l') ? 1 : -1) * (stroke + angle));
+  }
+  if (time !== null) first.position.y += 0.01 * Math.max(0, -Math.sin(beat));
+};
+
 // Nod: the head rises and falls, lifting whatever it carries (a horn).
 const nod = (time) => {
   turn(head, X, -0.32 * (0.5 - 0.5 * Math.cos(time * 2 * Math.PI * 0.6)));
 };
 
-// Wave: the first left arm goes up and out, and the forearm waves.
+// Wave: the highest left arm goes up and out, and the forearm waves.
 const wave = (time) => {
-  const [shoulder, elbow] = arms[0].l;
+  const [shoulder, elbow] = waving.l;
   turn(shoulder, Z, 2.3);
   turn(elbow, Z, 0.55 + 0.45 * Math.sin(time * 2 * Math.PI * 1.6));
 };
@@ -292,6 +375,58 @@ const snap = (time) => {
   const open = t < 0.45 ? Math.sin((t / 0.45) * Math.PI / 2) : t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.06);
   turn(jaw, X, 0.6 * open);
   turn(head, X, -0.15 * open);
+};
+
+// Grip: the finger and thumb joints turn about their closing axes; 1 is a
+// fist (the fingers a further 100 degrees, the thumb 60).
+const grip = (amount) => {
+  for (const b of grips) {
+    const [x, y, z] = b.userData.grip.axis;
+    const thumb = /_thumb\d?_[lr]$/.test(b.name);
+    turn(b, new THREE.Vector3(x, y, z), amount * THREE.MathUtils.degToRad(thumb ? 60 : 100));
+  }
+};
+
+// Blink: each lid turns about its axis by its closing angle; 1 is shut.
+const blink = (amount) => {
+  for (const b of lids) {
+    const [x, y, z] = b.userData.blink.axis;
+    turn(b, new THREE.Vector3(x, y, z), amount * b.userData.blink.close);
+  }
+};
+// A quick close and open at the start of each `period` seconds.
+const blinkAt = (time, period) => {
+  const t = (time % period) / 0.24;
+  return t < 1 ? Math.sin(Math.PI * t) : 0;
+};
+
+// Talk: the jaw drops and closes in uneven beats, as syllables do; the head
+// nods a little with it.
+const talk = (time) => {
+  const t = time * 2 * Math.PI;
+  const open = Math.max(0, 0.55 * Math.sin(t * 2.1) + 0.35 * Math.sin(t * 3.3 + 1) + 0.1);
+  turn(jaw, X, 0.35 * Math.min(1, open));
+  turn(head, X, -0.05 * Math.sin(t * 0.9));
+};
+
+// An expression at weight `w`: each bone moves by w of its translation and
+// turns by w of its rotation, on top of whatever else turns it.
+const express = (name, w) => {
+  for (const m of expressions[name] ?? []) {
+    const b = byName[m.joint];
+    if (!b) continue;
+    b.position.add(new THREE.Vector3(...m.translation).multiplyScalar(w));
+    b.quaternion.multiply(new THREE.Quaternion().slerp(new THREE.Quaternion(...m.rotation), w));
+  }
+};
+// Emote: each expression in turn, easing in and out, while the eyes glance
+// about.
+const emote = (time) => {
+  const period = 2.2;
+  const k = Math.floor(time / period) % expressionNames.length;
+  const t = (time % period) / period;
+  express(expressionNames[k], Math.sin(Math.PI * t) ** 2);
+  for (const e of eyes) turn(e, Y, 0.25 * Math.sin(time * 0.9));
 };
 
 // Twist: each driving joint turns about its bone, and its twist bones turn
@@ -357,6 +492,7 @@ const pose = (time = 0) => {
   const base = motion === 'none' && el('authored').checked ? authoredQ : bindQ;
   el('authored').disabled = motion !== 'none';
   bones.forEach((b, k) => b.quaternion.copy(base[k]));
+  bones.forEach((b, k) => { if (k) b.position.copy(bindP[k]); });
   if (isChain) {
     // Chain joints bend about world up. The first joint holds the whole
     // body, so it stays still; the end joint only moves in a swim, where it
@@ -380,10 +516,21 @@ const pose = (time = 0) => {
     for (const b of sides) turn(b, Z, (b.name.endsWith('_l') ? 1 : -1) * flap);
   }
   if (motion === 'walk') (manyLegs ? tripod : fourLegs ? trot : walk)(time);
+  if (wings.length) flapWings(motion === 'flap' ? time : null, THREE.MathUtils.degToRad(Number(el('flap').value)));
   if (motion === 'wave') wave(time);
   if (motion === 'nod') nod(time);
   if (motion === 'snap') snap(time);
+  if (motion === 'talk') talk(time);
+  // The grip motion closes and opens the hands; otherwise the slider holds them.
+  if (grips.length) grip(motion === 'grip' ? 0.5 - 0.5 * Math.cos(time * 2 * Math.PI * 0.7) : Number(el('grip').value) / 100);
+  if (jaw && legs && motion !== 'talk') turn(jaw, X, 0.35 * Number(el('jaw').value) / 100);
+  // Lids blink on their own while any motion plays, and often in the blink
+  // motion; otherwise the slider holds them.
+  if (lids.length) blink(motion === 'blink' ? blinkAt(time, 1.2) : motion !== 'none' ? blinkAt(time, 3.7) : Number(el('blink').value) / 100);
+  if (motion === 'emote') emote(time);
+  else if (el('expr').value !== 'none') express(el('expr').value, Number(el('amount').value) / 100);
   if (twisters.length) twist(THREE.MathUtils.degToRad(Number(el('twist').value)));
+  if (helpers.length) followDrivers();
   turn(first, Z, THREE.MathUtils.degToRad(Number(el('tilt').value)));
   if (motion === 'walk' && feet.length) plantFeet();
   // Springs need time to move: they run while a motion plays.
@@ -398,17 +545,19 @@ const pose = (time = 0) => {
   }
 };
 
-for (const id of ['tilt', 'lift', 'bend', 'flap', 'twist']) el(id).oninput = () => pose();
+for (const id of ['tilt', 'lift', 'bend', 'flap', 'twist', 'grip', 'jaw', 'blink', 'amount']) el(id).oninput = () => pose();
+el('expr').onchange = () => pose();
 el('spring').onchange = () => pose();
 el('motion').onchange = () => pose();
 el('authored').onchange = () => pose();
 // ?motion=walk (or any motion this body has) starts moving on load.
 const startMotion = new URLSearchParams(location.search).get('motion');
 if (motions.includes(startMotion)) el('motion').value = startMotion;
-el('wire').onchange = (e) => { for (const m of meshes) m.material.wireframe = e.target.checked; };
+el('wire').onchange = (e) => { for (const level of levels) for (const m of level) m.material.wireframe = e.target.checked; };
+el('lod').onchange = (e) => showLevel(Number(e.target.value));
 
 // For inspection from the console.
-window.viewer = { THREE, renderer, scene, camera, controls, meshes, bones, chain, sides, pairs, legs, arms, body, motions, twisters, springs, pose };
+window.viewer = { THREE, renderer, scene, camera, controls, meshes, levels, showLevel, bones, chain, sides, pairs, legs, arms, wings, body, motions, twisters, helpers, springs, grips, lids, expressions, eyes, pose };
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;

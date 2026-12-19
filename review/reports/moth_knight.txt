@@ -1,0 +1,53 @@
+status: ok
+glb: examples/moth_knight.glb
+glb_bytes: 12565264
+character: moth_knight
+budgets:
+  tris: 47640
+  tris_max: 50000
+  bones: 173
+  bones_max: 256
+  influences: 4
+  influences_max: 4
+  face_bones: 47
+  face_bones_max: 70
+geometry:
+  parts: 26
+  vertices: 28099
+  subdivisions: 1
+  surface_tolerance_mm: 0.854
+  height_m: 1.9465
+  target_height_m: 2
+  non_manifold_edges: 0
+  degenerate_tris: 0
+surface:
+  uv_sets: 1
+  textures: 4
+  texture_px: 2048
+  texture_px_max: 2048
+  eye_texture_px: 256
+  eye_texture: shared
+  texel_mm: 1.302
+  charts: 1030
+  charts_box_projected: 794
+lods:
+  lod1_tris: 23820
+  lod2_tris: 11910
+  lod3_tris: 5954
+bend:
+  joints_tested: 59
+  worst_pinch: 0.0274
+  worst_pinch_joint: chest
+  most_overlaps: 194
+  most_overlaps_joint: antenna3_l
+  most_shell_overlaps: 190
+  most_shell_overlaps_joint: chest
+  shortest_edge: 0.1283
+  longest_edge: 6.3681
+expressions[5]{name,shortest_edge,longest_edge,overlaps}:
+  smile,0.6407,2.2549,0
+  frown,0.5332,1.7835,0
+  surprise,0.4947,3.146,0
+  anger,0.3308,2.3359,0
+  sad,0.4984,2.042,0
+warnings: 0

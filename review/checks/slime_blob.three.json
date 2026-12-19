@@ -31,6 +31,10 @@
     "stretch": [
       1,
       1
+    ],
+    "stretch_at": [
+      "body",
+      "body"
     ]
   },
   "move": {
@@ -41,6 +45,10 @@
     "stretch": [
       1,
       1
+    ],
+    "stretch_at": [
+      "body",
+      "body"
     ]
   }
 }

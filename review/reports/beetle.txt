@@ -21,6 +21,7 @@ surface:
   uv_sets: 1
   textures: 0
   texture_px: 0
+  texture_px_max: 2048
 bend:
   joints_tested: 26
   worst_pinch: 0.1014

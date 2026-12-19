@@ -1,0 +1,46 @@
+{
+  "file": "../examples/adventurer.glb",
+  "validator": "2.0.0-dev.3.10",
+  "errors": 0,
+  "warnings": 0,
+  "infos": 12,
+  "hints": 0,
+  "messages": [
+    "INFO UNUSED_OBJECT /meshes/0/primitives/0/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/1/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/2/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/3/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/4/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/5/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/6/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/7/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/8/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/9/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/10/attributes/TEXCOORD_0 This object may be unused.",
+    "INFO UNUSED_OBJECT /meshes/0/primitives/11/attributes/TEXCOORD_0 This object may be unused."
+  ],
+  "info": {
+    "version": "2.0",
+    "generator": "tool-0 0.1.0",
+    "resources": [
+      {
+        "pointer": "/buffers/0",
+        "mimeType": "application/gltf-buffer",
+        "storage": "glb",
+        "byteLength": 2038256
+      }
+    ],
+    "animationCount": 0,
+    "materialCount": 12,
+    "hasMorphTargets": false,
+    "hasSkins": true,
+    "hasTextures": false,
+    "hasDefaultScene": true,
+    "drawCallCount": 12,
+    "totalVertexCount": 27307,
+    "totalTriangleCount": 47816,
+    "maxUVs": 1,
+    "maxInfluences": 4,
+    "maxAttributes": 6
+  }
+}

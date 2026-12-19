@@ -1,0 +1,160 @@
+{
+  "ok": false,
+  "three": "r187",
+  "meshes": 16,
+  "vertices": 32378,
+  "triangles": 49020,
+  "uv_sets": 1,
+  "seam_vertices": 12945,
+  "bones": 102,
+  "max_influences": 4,
+  "materials": [
+    {
+      "name": "cape",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "eye",
+      "color": "#f2eee8",
+      "roughness": 0.2,
+      "texture": "base color"
+    },
+    {
+      "name": "gambeson",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "gem",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "gold",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "grip",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "hose",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "iris",
+      "color": "#4a6a8a",
+      "roughness": 0.3,
+      "texture": "base color"
+    },
+    {
+      "name": "leather",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "lips",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "mail",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "mouth",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "pupil",
+      "color": "#101214",
+      "roughness": 0.2,
+      "texture": "base color"
+    },
+    {
+      "name": "skin",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "socket",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    },
+    {
+      "name": "steel",
+      "color": "#ffffff",
+      "roughness": 1,
+      "texture": "base color"
+    }
+  ],
+  "size_m": [
+    1.2645,
+    1.7533,
+    0.3229
+  ],
+  "rest_error_m": 6.430159474205953e-8,
+  "bind_offset_error_m": 1.0294420379320409e-7,
+  "authored_pose": {
+    "bones_posed": 0,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0,
+    "stretch": [
+      1,
+      1.001
+    ],
+    "stretch_at": [
+      "lid_upper_l",
+      "head"
+    ]
+  },
+  "move": {
+    "bone": "shoulder_l",
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.4504,
+    "stretch": [
+      0.614,
+      4.881
+    ],
+    "stretch_at": [
+      "neck",
+      "chest"
+    ]
+  },
+  "bend": {
+    "joints": 99,
+    "face_bones_left_out": 0,
+    "degrees_each": 20,
+    "skin_error_m": 0,
+    "seam_gap_m": 0,
+    "largest_move_m": 0.7173,
+    "stretch": [
+      0.355,
+      2.873
+    ],
+    "stretch_at": [
+      "jaw",
+      "head"
+    ]
+  }
+}

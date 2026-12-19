@@ -43,6 +43,10 @@
     "stretch": [
       1,
       1
+    ],
+    "stretch_at": [
+      "tarsus3_l",
+      "tarsus1_l"
     ]
   },
   "move": {
@@ -53,10 +57,15 @@
     "stretch": [
       0.967,
       47.449
+    ],
+    "stretch_at": [
+      "coxa2_r",
+      "femur2_r"
     ]
   },
   "bend": {
     "joints": 32,
+    "face_bones_left_out": 0,
     "degrees_each": 20,
     "skin_error_m": 0,
     "seam_gap_m": 0,
@@ -64,6 +73,10 @@
     "stretch": [
       0.529,
       1.576
+    ],
+    "stretch_at": [
+      "tarsus3_l",
+      "abdomen"
     ]
   }
 }

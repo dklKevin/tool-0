@@ -1,0 +1,438 @@
+# Level 10: a four-armed moth knight. One furred sweep runs from the pelvis
+# to the crown. Eight branches leave it: two legs at the hips, an upper and
+# a lower pair of arms at the shoulders, and two wing roots on the back.
+# Each root carries a forewing and a hindwing, sheets fanned out on chains
+# of spring bones along their veins, with eyespots and a pale band painted
+# on. Two feathered antennae rise from the brow on springy chains. The
+# face is a moth's: great faceted eyes that take the shared eye texture,
+# furred brows, mandibles on the jaw, and a full face rig (`rig = true`)
+# that gives it expressions. Steel plate and a fur ruff lie over the body.
+# Every budget is met at once: triangles, bones, face bones, bones per
+# vertex, and one 2048 texture set plus the shared 256 eye texture.
+# Written by hand, without a helper script.
+#
+# Axes: +Y up, +Z front, +X the knight's left. Metres.
+
+[meta]
+name = "moth_knight"
+target_height_m = 2.0
+# Four detail levels: the full mesh, then about a half, a quarter and an
+# eighth of its triangles.
+lods = 4
+
+# The palette: wings (primary), steel (secondary), trim (accent).
+[palette]
+primary = "#A8865A"
+secondary = "#5C6878"
+accent = "#B8923E"
+gradient = [0.8, 1.0]
+crevices = 0.6
+edges = 0.25
+
+[textures]
+size = 2048
+
+# Skeleton. The head joint sits at the base of the skull, so the face
+# rides on it; the face rig adds its own bones under it.
+[[skeleton.joints]]
+id = "pelvis"
+parent = "root"
+pos = [0.0, 0.93, 0.0]
+
+[[skeleton.joints]]
+id = "spine"
+parent = "pelvis"
+pos = [0.0, 0.18, -0.01]
+
+[[skeleton.joints]]
+id = "chest"
+parent = "spine"
+pos = [0.0, 0.17, 0.0]
+
+[[skeleton.joints]]
+id = "neck"
+parent = "chest"
+pos = [0.0, 0.19, 0.0]
+
+[[skeleton.joints]]
+id = "head"
+parent = "neck"
+pos = [0.0, 0.07, 0.012]
+
+[[skeleton.joints]]
+id = "head_top"
+parent = "head"
+pos = [0.0, 0.21, 0.0]
+
+[[skeleton.joints]]
+id = "jaw"
+parent = "head"
+pos = [0.0, 0.025, -0.01]
+
+# Upper arms: the sword pair.
+[[skeleton.joints]]
+id = "shoulder_l"
+parent = "chest"
+pos = [0.15, 0.15, -0.01]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "elbow_l"
+parent = "shoulder_l"
+pos = [0.2, -0.2, -0.01]
+twist = 1
+
+[[skeleton.joints]]
+id = "hand_l"
+parent = "elbow_l"
+pos = [0.17, -0.17, 0.03]
+
+# Lower arms: a slighter pair below, ending in hooked claws.
+[[skeleton.joints]]
+id = "lshoulder_l"
+parent = "chest"
+pos = [0.13, 0.02, 0.03]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "lelbow_l"
+parent = "lshoulder_l"
+pos = [0.17, -0.15, 0.06]
+
+[[skeleton.joints]]
+id = "lhand_l"
+parent = "lelbow_l"
+pos = [0.12, -0.11, 0.09]
+
+# Wing roots on the back, and the two hinges at each root's end.
+[[skeleton.joints]]
+id = "wing_l"
+parent = "chest"
+pos = [0.085, 0.0, -0.07]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "wingtip_l"
+parent = "wing_l"
+pos = [0.04, 0.02, -0.06]
+
+[[skeleton.joints]]
+id = "forewing_l"
+parent = "wingtip_l"
+pos = [0.0, 0.01, 0.0]
+
+[[skeleton.joints]]
+id = "hindwing_l"
+parent = "wingtip_l"
+pos = [0.0, -0.02, 0.0]
+
+# Antennae: springy chains from the brow.
+[[skeleton.joints]]
+id = "antenna_l"
+parent = "head"
+pos = [0.03, 0.185, 0.06]
+mirror_x = true
+spring = { stiffness = 1.2, drag = 0.3 }
+
+[[skeleton.joints]]
+id = "antenna2_l"
+parent = "antenna_l"
+pos = [0.03, 0.09, 0.03]
+
+[[skeleton.joints]]
+id = "antenna3_l"
+parent = "antenna2_l"
+pos = [0.05, 0.08, 0.0]
+
+[[skeleton.joints]]
+id = "antenna4_l"
+parent = "antenna3_l"
+pos = [0.06, 0.05, -0.03]
+
+[[skeleton.joints]]
+id = "hip_l"
+parent = "pelvis"
+pos = [0.09, 0.03, 0.0]
+mirror_x = true
+
+[[skeleton.joints]]
+id = "knee_l"
+parent = "hip_l"
+pos = [0.01, -0.43, 0.02]
+
+[[skeleton.joints]]
+id = "ankle_l"
+parent = "knee_l"
+pos = [0.0, -0.42, -0.03]
+
+[[skeleton.joints]]
+id = "heel_l"
+parent = "ankle_l"
+pos = [0.0, -0.06, 0.0]
+
+# Pelvis to crown in one sweep: a moth's head, wide and round, on a slim
+# neck; the face is cut into it (see [head]).
+[[parts]]
+id = "body"
+kind = "sweep"
+joints = ["pelvis", "spine", "chest", "neck", "head", "head_top"]
+bind = "smooth"
+material = "fuzz"
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.14, 0.1] },
+  { t = 0.08, poly = "oval", scale = [0.152, 0.108] },
+  { t = 0.2, poly = "oval", scale = [0.125, 0.09] },
+  { t = 0.33, poly = "oval", scale = [0.14, 0.1] },
+  { t = 0.45, poly = "oval", scale = [0.158, 0.11] },
+  { t = 0.56, poly = "oval", scale = [0.165, 0.112] },
+  { t = 0.63, poly = "oval", scale = [0.125, 0.09] },
+  { t = 0.67, poly = "oval", scale = [0.06, 0.058] },
+  { t = 0.72, poly = "oval", scale = [0.056, 0.058] },
+  { t = 0.755, poly = "oval", scale = [0.08, 0.088] },
+  { t = 0.8, poly = "oval", scale = [0.1, 0.1] },
+  { t = 0.86, poly = "oval", scale = [0.11, 0.104] },
+  { t = 0.93, poly = "oval", scale = [0.106, 0.1] },
+  { t = 0.975, poly = "oval", scale = [0.085, 0.082] },
+  { t = 1.0, poly = "oval", scale = [0.045, 0.042] },
+]
+
+[[parts]]
+id = "leg_l"
+kind = "sweep"
+joints = ["hip_l", "knee_l", "ankle_l", "heel_l"]
+bind = "smooth"
+material = "fuzz"
+join = { part = "body", at = "hip" }
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.085, 0.09] },
+  { t = 0.12, poly = "oval", scale = [0.088, 0.09] },
+  { t = 0.33, poly = "oval", scale = [0.07, 0.072] },
+  { t = 0.48, poly = "oval", scale = [0.055, 0.058] },
+  { t = 0.6, poly = "oval", scale = [0.058, 0.062] },
+  { t = 0.8, poly = "oval", scale = [0.042, 0.045] },
+  { t = 0.94, poly = "oval", scale = [0.038, 0.04] },
+  { t = 1.0, poly = "oval", scale = [0.036, 0.04] },
+]
+
+[[parts]]
+id = "arm_l"
+kind = "sweep"
+joints = ["shoulder_l", "elbow_l", "hand_l"]
+bind = "smooth"
+material = "fuzz"
+join = "body"
+mirror_x = true
+hand = { length = 0.17, scale = [0.04, 0.015], palm = 0.5, fingers = 3, spread = 10, curl = 30, toward = [-0.75, -0.65, 0.0], thumb = { length = 0.06, spread = 40, curl = 20 } }
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.048, 0.048] },
+  { t = 0.15, poly = "oval", scale = [0.05, 0.048] },
+  { t = 0.35, poly = "oval", scale = [0.043, 0.041] },
+  { t = 0.54, poly = "oval", scale = [0.036, 0.035] },
+  { t = 0.65, poly = "oval", scale = [0.039, 0.036] },
+  { t = 0.85, poly = "oval", scale = [0.031, 0.025] },
+  { t = 1.0, poly = "oval", scale = [0.027, 0.018] },
+]
+
+[[parts]]
+id = "lowarm_l"
+kind = "sweep"
+joints = ["lshoulder_l", "lelbow_l", "lhand_l"]
+bind = "smooth"
+material = "fuzz"
+join = "body"
+mirror_x = true
+claw = { length = 0.07, spread = 35, curl = 45 }
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.04, 0.04] },
+  { t = 0.3, poly = "oval", scale = [0.036, 0.035] },
+  { t = 0.52, poly = "oval", scale = [0.03, 0.03] },
+  { t = 0.75, poly = "oval", scale = [0.03, 0.028] },
+  { t = 1.0, poly = "oval", scale = [0.022, 0.018] },
+]
+
+[[parts]]
+id = "wingroot_l"
+kind = "sweep"
+joints = ["wing_l", "wingtip_l"]
+bind = "chain"
+material = "fuzz"
+join = "body"
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval_8", scale = [0.032, 0.026] },
+  { t = 1.0, poly = "oval_8", scale = [0.022, 0.018] },
+]
+
+# Wings: each a sheet fanned from its hinge, a chain of spring bones along
+# every vein to a point of its outline. Outline points are metres along
+# the leading edge (span) and toward the trailing edge, from the root.
+[[parts]]
+id = "forewing_l"
+kind = "sheet_membrane"
+bind = "chain"
+joints = ["forewing_l"]
+material = "wing"
+mirror_x = true
+wing = { span = [0.75, 0.62, -0.25], toward = [0.3, -0.6, -0.12], outline = [[0.66, 0.0], [0.7, 0.12], [0.62, 0.27], [0.46, 0.36], [0.26, 0.33], [0.09, 0.19]], rows = 2, thickness = 0.004, base = 0.03, camber = 0.04, spots = [{ at = [0.44, 0.18], radius = 0.07, colors = ["#1C1714", "#D8B24A", "#3C5C8C", "#151210"] }], stripes = [{ from = [0.22, 0.04], to = [0.2, 0.3], width = 0.02, color = "#E8D6C2" }, { from = [0.6, 0.02], to = [0.56, 0.3], width = 0.014, color = "#6E4E32" }] }
+
+[[parts]]
+id = "hindwing_l"
+kind = "sheet_membrane"
+bind = "chain"
+joints = ["hindwing_l"]
+material = "wing"
+mirror_x = true
+wing = { span = [0.62, -0.18, -0.32], toward = [0.0, -1.0, -0.12], outline = [[0.4, 0.0], [0.44, 0.14], [0.38, 0.29], [0.24, 0.38], [0.09, 0.32]], rows = 2, thickness = 0.004, base = 0.03, camber = 0.04, spots = [{ at = [0.26, 0.17], radius = 0.09, colors = ["#1C1714", "#D8B24A", "#3C5C8C", "#151210"] }], stripes = [{ from = [0.12, 0.05], to = [0.1, 0.3], width = 0.018, color = "#E8D6C2" }] }
+
+# Antennae: thin chains from the brow with two rows of barbs along each.
+[[parts]]
+id = "antenna_l"
+kind = "sweep"
+joints = ["antenna_l", "antenna2_l", "antenna3_l", "antenna4_l"]
+bind = "chain"
+material = "antenna"
+mirror_x = true
+end = "point"
+plume = { from = 0.2, count = 18, length = 0.055, width = 0.006, angle = 50, spread = 150 }
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.006, 0.006] },
+  { t = 0.5, poly = "oval", scale = [0.0045, 0.0045] },
+  { t = 0.85, poly = "oval", scale = [0.0032, 0.0032] },
+]
+
+# Mandibles: hooked, on the jaw, either side of the mouth.
+[[parts]]
+id = "mandible_l"
+kind = "sweep"
+joints = ["jaw"]
+path = [[0.034, 0.002, 0.075], [0.04, -0.008, 0.108], [0.02, -0.016, 0.126]]
+bind = "rigid"
+material = "chitin"
+mirror_x = true
+end = "point"
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.008, 0.007] },
+  { t = 0.5, poly = "oval", scale = [0.006, 0.005] },
+  { t = 0.8, poly = "oval", scale = [0.0035, 0.003] },
+]
+
+[[parts]]
+id = "boot_l"
+kind = "sweep"
+joints = ["ankle_l"]
+path = [[0.0, -0.05, -0.07], [0.0, -0.055, 0.03], [0.0, -0.065, 0.15]]
+bind = "rigid"
+material = "steel"
+mirror_x = true
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.042, 0.042], crease = 1 },
+  { t = 0.2, poly = "oval", scale = [0.048, 0.052] },
+  { t = 0.6, poly = "oval", scale = [0.052, 0.044] },
+  { t = 0.9, poly = "oval", scale = [0.046, 0.032] },
+  { t = 1.0, poly = "oval", scale = [0.034, 0.024], crease = 1 },
+]
+
+# The face: great compound eyes with no lids or pupils, a small mouth on
+# the jaw, and the full face rig.
+[head]
+part = "body"
+eyes = { t = 0.885, angle = 42, radius = 0.045, depth = 0.07, material = "socket", eyeball = { material = "compound", size = 0.95, bulge = 0.45 } }
+mouth = { t = 0.785, angle = 90, size = [0.022, 0.008], depth = 0.018, material = "mouth", jaw = "jaw", lips = { thickness = 0.005, material = "lips" } }
+rig = true
+
+[materials.fuzz]
+base = "#C9B08A"
+roughness = 0.85
+detail = "fur"
+
+[materials.compound]
+base = "#3C2C5A"
+roughness = 0.15
+detail = "facets"
+
+[materials.socket]
+base = "#3A2E26"
+roughness = 0.8
+
+[materials.lips]
+base = "#6E5440"
+roughness = 0.5
+
+[materials.mouth]
+base = "#3A1E1C"
+roughness = 0.8
+
+[materials.wing]
+base = "primary"
+roughness = 0.7
+detail = "scales"
+
+[materials.antenna]
+base = "#8E6E46"
+roughness = 0.7
+detail = "fur"
+
+[materials.chitin]
+base = "#2C2420"
+roughness = 0.35
+detail = "leather"
+wear = 0.4
+
+# Armour: covers over the joined fur, each lying on the ones before it. A
+# cover over a mirrored limb covers its mirror too. A cover costs twice the
+# skin it lies on (its inside and its outside), so only the breastplate, the
+# ruff, the vambraces and the greaves are worn.
+[[parts]]
+id = "breastplate"
+kind = "offset_shell"
+bind = "follow"
+material = "steel"
+cover = { offset = 0.003, over = [{ part = "body", t = [0.18, 0.6] }] }
+solidify = { thickness = 0.006, rim_crease = 3.0 }
+
+[[parts]]
+id = "ruff"
+kind = "offset_shell"
+bind = "follow"
+material = "ruff"
+cover = { offset = 0.003, over = [{ part = "body", t = [0.58, 0.7] }] }
+solidify = { thickness = 0.016, rim_crease = 0.5 }
+
+[[parts]]
+id = "vambrace"
+kind = "offset_shell"
+bind = "follow"
+material = "steel"
+cover = { offset = 0.002, over = [{ part = "arm_l", t = [0.6, 0.92] }] }
+solidify = { thickness = 0.005, rim_crease = 3.0 }
+
+[[parts]]
+id = "greave"
+kind = "offset_shell"
+bind = "follow"
+material = "steel"
+cover = { offset = 0.002, over = [{ part = "leg_l", t = [0.52, 0.9] }] }
+solidify = { thickness = 0.005, rim_crease = 3.0 }
+
+[materials.steel]
+base = "secondary"
+roughness = 0.3
+metallic = 1.0
+detail = "hammered"
+wear = 0.6
+
+[materials.ruff]
+base = "#E4D6BC"
+roughness = 0.9
+detail = "fur"
+
+# Brows: furred tufts above the eyes, which the face rig moves.
+[[parts]]
+id = "brow_l"
+kind = "curve_array"
+bind = "rigid"
+joints = ["head"]
+material = "antenna"
+mirror_x = true
+array = { part = "body", curve = [[0.952, 72], [0.962, 54], [0.957, 36]], count = 3, length = 0.034, width = 0.012, thickness = 0.004, lift = 0.0015, swing = -80 }
