@@ -290,6 +290,54 @@ fn moth_knight_meets_every_budget_at_once() {
 }
 
 #[test]
+fn every_example_faces_outward() {
+    // Rays from outside land on the front of every part's faces, cover by
+    // cover over each limb: arms and sleeves were once built inside out.
+    for (name, src) in [
+        ("slime", SLIME),
+        ("snake", SNAKE),
+        ("fish", FISH),
+        ("robot", ROBOT),
+        ("beetle", BEETLE),
+        ("lizard", LIZARD),
+        ("golem", GOLEM),
+        ("adventurer", ADVENTURER),
+        ("knight", KNIGHT),
+        ("moth knight", MOTH),
+    ] {
+        let build = tool_0::compile(src).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let facing = &build.report.facing;
+        assert!(!facing.is_empty(), "{name}");
+        for (part, hits, back) in facing {
+            let share = f64::from(*back) / f64::from((*hits).max(1));
+            assert!(share <= tool_0::facing::MAX_BACK_SHARE || *back < tool_0::facing::MIN_BACK_HITS, "{name}: {part} {back} of {hits}");
+        }
+        // Every limb is seen, and from the front.
+        for (part, hits, back) in facing.iter().filter(|f| f.0.starts_with("arm_") || f.0.starts_with("leg_")) {
+            assert!(*hits > 100 && f64::from(*back) < 0.01 * f64::from(*hits), "{name}: {part} {back} of {hits}");
+        }
+    }
+}
+
+#[test]
+fn characters_finer_than_the_cap_allows_fill_it() {
+    // Built as finely as the surface tolerance asks, these are over the
+    // cap; tool-0 coarsens them until they fit, and stops close under it.
+    for (name, src) in [("golem", GOLEM), ("adventurer", ADVENTURER), ("knight", KNIGHT), ("moth knight", MOTH)] {
+        let r = tool_0::compile(src).unwrap_or_else(|e| panic!("{name}: {e:?}")).report;
+        let fill = r.tris as f64 / f64::from(r.tri_budget);
+        assert!((0.96..=1.0).contains(&fill), "{name}: {} of {}", r.tris, r.tri_budget);
+    }
+}
+
+#[test]
+fn shaped_files_give_identical_bytes() {
+    for src in [ADVENTURER, MOTH] {
+        assert_eq!(tool_0::compile(src).unwrap().glb, tool_0::compile(src).unwrap().glb);
+    }
+}
+
+#[test]
 fn same_file_gives_identical_bytes() {
     for src in [SLIME, SNAKE, FISH, ROBOT, BEETLE, LIZARD, GOLEM] {
         let a = tool_0::compile(src).unwrap().glb;

@@ -62,6 +62,9 @@ pub struct Report {
     pub bend: crate::bend::Bend,
     /// Built shells (armor) over other parts' skin, mirrors included.
     pub shells: usize,
+    /// Rays from outside: for each part (mirror copies by their own name),
+    /// its first hits and how many of them land on a back face.
+    pub facing: Vec<(String, u32, u32)>,
 }
 
 /// Edges not shared by exactly two oppositely wound triangles. On an
@@ -142,6 +145,8 @@ pub fn run(
             ground_m = ground_m.min(q.y);
         }
     }
+    let ids: Vec<String> = ch.parts.iter().map(|p| p.id.clone()).collect();
+    let facing = crate::facing::measure(parts);
     let world = crate::pose::world(&ch.joints, &ch.pose);
     let pose_miss_m = ch
         .targets
@@ -180,6 +185,10 @@ pub fn run(
         ground_m,
         face_bones: ch.face.as_ref().map(|f| crate::rig::descendants(&ch.joints, f.head)),
         bend: crate::bend::run(ch, parts),
+        facing: facing
+            .iter()
+            .map(|f| (crate::facing::label_name(&ids, f.label), f.hits, f.back))
+            .collect(),
         shells: parts
             .iter()
             .filter(|p| p.covers.is_some())
@@ -189,6 +198,23 @@ pub fn run(
     };
 
     let mut errs = Vec::new();
+    // A part whose outside faces in: every viewer shows its inside, or
+    // nothing where back faces are culled.
+    for f in facing.iter().filter(|f| f.fails()) {
+        let part = crate::facing::part_of(f.label);
+        errs.push(Diagnostic::new(
+            "inside_out",
+            format!("parts[{part}]"),
+            format!(
+                "`{}` faces inward: {:.0}% of rays from outside ({} of {}) hit the back of its faces",
+                crate::facing::label_name(&ids, f.label),
+                100.0 * f.back_share(),
+                f.back,
+                f.hits
+            ),
+            "tool-0 built it inside out: this is a tool-0 bug, so report it with the character file",
+        ));
+    }
     if tris > ch.tri_budget as usize {
         // Every subdivision level multiplies the triangle count by 4.
         let fits = (1..ch.subdivisions)

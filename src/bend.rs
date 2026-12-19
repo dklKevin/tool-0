@@ -399,18 +399,11 @@ fn skin(p: DVec3, i: &Influence, m: &[DMat4]) -> DVec3 {
 
 /// Runs the bend test over every surface.
 pub fn run(ch: &Character, parts: &[BuiltPart]) -> Bend {
-    let is_twist: Vec<bool> = (0..ch.joints.len()).map(|j| ch.twists.iter().any(|t| t.joint == j)).collect();
+    let (is_twist, face_bone) = skipped(ch);
     let mut surfaces = surfaces(parts);
     // Face rig bones move by expressions, tested below, not by turning; and
     // they sit just under the skin, so they are no part of the skeleton the
     // skin's depth is measured from.
-    let face_bone: Vec<bool> = (0..ch.joints.len())
-        .map(|j| {
-            ch.face.as_ref().is_some_and(|f| {
-                f.bones.iter().any(|b| b.joint == j) || (ch.joints[j].id.starts_with("eye_") && ch.joints[j].parent == Some(f.head))
-            })
-        })
-        .collect();
     let skeleton: Vec<bool> = is_twist.iter().zip(&face_bone).map(|(&t, &f)| t || f).collect();
     let bones = Bones::new(ch, &surfaces, &skeleton);
     let rest = bones.rest();
@@ -422,55 +415,9 @@ pub fn run(ch: &Character, parts: &[BuiltPart]) -> Bend {
             .map(|(&q, i)| bones.depth(q, i, &rest))
             .collect();
     }
-    // Each cloth joint's row: the joints at the same place down every column.
-    let mut row_of: Vec<Option<Vec<usize>>> = vec![None; ch.joints.len()];
-    for c in ch.parts.iter().filter_map(|p| p.cloth.as_ref()) {
-        for r in 0..c.columns[0].len() {
-            let row: Vec<usize> = c.columns.iter().map(|col| col[r]).collect();
-            // A mirrored wing's other side bends as a row of its own.
-            let mirror: Vec<usize> = row.iter().map(|&j| ch.mirror_of[j]).collect();
-            for side in [row, mirror] {
-                for &j in &side {
-                    row_of[j] = Some(side.clone());
-                }
-            }
-        }
-    }
     let mut joints = Vec::new();
-    for j in 1..ch.joints.len() {
-        // Twist and helper bones move only with their drivers; a cloth row
-        // is tested from its first joint.
-        if is_twist[j]
-            || face_bone[j]
-            || ch.helpers.iter().any(|h| h.joint == j)
-            || row_of[j].as_ref().is_some_and(|r| r[0] != j)
-        {
-            continue;
-        }
-        let mut group = twisting(ch, j);
-        for &k in row_of[j].iter().flatten() {
-            for (g, s) in group.iter_mut().zip(subtree(ch, k)) {
-                *g = (*g).max(s);
-            }
-        }
-        let bends = surfaces
-            .iter()
-            .any(|s| s.influences.iter().any(|i| groups_of(i, &group).1));
-        if !bends {
-            continue;
-        }
-        let mut poses = poses_for(ch, j, &is_twist);
-        with_helpers(ch, j, &mut poses);
-        if let Some(row) = &row_of[j] {
-            for pose in &mut poses {
-                for &k in row {
-                    pose.local[k] = pose.local[j];
-                    for (g, s) in pose.group.iter_mut().zip(subtree(ch, k)) {
-                        *g = (*g).max(s);
-                    }
-                }
-            }
-        }
+    let bends = |group: &[u32]| surfaces.iter().any(|s| s.influences.iter().any(|i| groups_of(i, group).1));
+    for (j, poses) in tested(ch, &is_twist, &face_bone, bends) {
         let mut result = JointBend {
             joint: j,
             pinch: 1.0,
@@ -489,6 +436,86 @@ pub fn run(ch: &Character, parts: &[BuiltPart]) -> Bend {
         None => Vec::new(),
     };
     Bend { joints, expressions }
+}
+
+/// Twist bones, and face rig bones (and eyeballs under the head), which
+/// the test moves only through their drivers or expressions.
+fn skipped(ch: &Character) -> (Vec<bool>, Vec<bool>) {
+    let is_twist: Vec<bool> = (0..ch.joints.len()).map(|j| ch.twists.iter().any(|t| t.joint == j)).collect();
+    let face_bone: Vec<bool> = (0..ch.joints.len())
+        .map(|j| {
+            ch.face.as_ref().is_some_and(|f| {
+                f.bones.iter().any(|b| b.joint == j) || (ch.joints[j].id.starts_with("eye_") && ch.joints[j].parent == Some(f.head))
+            })
+        })
+        .collect();
+    (is_twist, face_bone)
+}
+
+/// Every joint the test bends, in joint order, with its poses. `bends`
+/// says whether turning a group of joints (by [`subtree`] marks) bends any
+/// skin.
+fn tested(ch: &Character, is_twist: &[bool], face_bone: &[bool], bends: impl Fn(&[u32]) -> bool) -> Vec<(usize, Vec<Pose>)> {
+    // Each cloth joint's row: the joints at the same place down every column.
+    let mut row_of: Vec<Option<Vec<usize>>> = vec![None; ch.joints.len()];
+    for c in ch.parts.iter().filter_map(|p| p.cloth.as_ref()) {
+        for r in 0..c.columns[0].len() {
+            let row: Vec<usize> = c.columns.iter().map(|col| col[r]).collect();
+            // A mirrored wing's other side bends as a row of its own.
+            let mirror: Vec<usize> = row.iter().map(|&j| ch.mirror_of[j]).collect();
+            for side in [row, mirror] {
+                for &j in &side {
+                    row_of[j] = Some(side.clone());
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for j in 1..ch.joints.len() {
+        // Twist and helper bones move only with their drivers; a cloth row
+        // is tested from its first joint.
+        if is_twist[j]
+            || face_bone[j]
+            || ch.helpers.iter().any(|h| h.joint == j)
+            || row_of[j].as_ref().is_some_and(|r| r[0] != j)
+        {
+            continue;
+        }
+        let mut group = twisting(ch, j);
+        for &k in row_of[j].iter().flatten() {
+            for (g, s) in group.iter_mut().zip(subtree(ch, k)) {
+                *g = (*g).max(s);
+            }
+        }
+        if !bends(&group) {
+            continue;
+        }
+        let mut poses = poses_for(ch, j, is_twist);
+        with_helpers(ch, j, &mut poses);
+        if let Some(row) = &row_of[j] {
+            for pose in &mut poses {
+                for &k in row {
+                    pose.local[k] = pose.local[j];
+                    for (g, s) in pose.group.iter_mut().zip(subtree(ch, k)) {
+                        *g = (*g).max(s);
+                    }
+                }
+            }
+        }
+        out.push((j, poses));
+    }
+    out
+}
+
+/// The poses the test puts each joint through, as local rotations over
+/// the bind pose, for drawing them.
+pub fn test_poses(ch: &Character, parts: &[BuiltPart]) -> Vec<(usize, Vec<Vec<DQuat>>)> {
+    let (is_twist, face_bone) = skipped(ch);
+    let bends = |group: &[u32]| parts.iter().any(|p| p.influences.iter().any(|i| groups_of(i, group).1));
+    tested(ch, &is_twist, &face_bone, bends)
+        .into_iter()
+        .map(|(j, poses)| (j, poses.into_iter().map(|p| p.local).collect()))
+        .collect()
 }
 
 /// Plays one expression at full weight and measures the skin it moves.

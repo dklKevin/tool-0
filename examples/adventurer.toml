@@ -7,7 +7,11 @@
 # and the brows are short chunks. The palette's colours, gradient and
 # baked crevice and edge shading colour every vertex.
 # Every sweep is an "oval": tool-0 chooses its corners and rings, and the
-# triangle count follows from the shapes. Written by hand, without a
+# triangle count follows from the shapes. The torso's sections are squared
+# and flattened at the back; bulges and ridges raise the chest, shoulder
+# blades, seat, calves, arms, brow and cheekbones; the nose grows out of
+# the face and the ears are cups joined to the head. The face is built
+# twice as finely as the body, and the hands and hair more coarsely. Written by hand, without a
 # helper script.
 #
 # Axes: +Y up, +Z front, +X the adventurer's left. Metres.
@@ -107,51 +111,52 @@ kind = "sweep"
 joints = ["pelvis", "spine", "chest", "neck", "head", "head_top"]
 bind = "smooth"
 material = "skin"
+# The face is built twice as finely as the rest, for its forms.
+zones = [{ t = [0.745, 0.94], detail = 2.0 }]
 sections = [
-  { t = 0.0, poly = "oval", scale = [0.14, 0.1] },
-  { t = 0.08, poly = "oval", scale = [0.152, 0.108] },
-  { t = 0.2, poly = "oval", scale = [0.13, 0.092] },
-  { t = 0.33, poly = "oval", scale = [0.14, 0.098] },
-  { t = 0.45, poly = "oval", scale = [0.155, 0.105] },
-  { t = 0.56, poly = "oval", scale = [0.16, 0.1] },
-  { t = 0.63, poly = "oval", scale = [0.125, 0.085] },
+  { t = 0.0, poly = "oval", scale = [0.14, 0.1], square = 0.25 },
+  { t = 0.08, poly = "oval", scale = [0.152, 0.108], square = 0.3 },
+  { t = 0.2, poly = "oval", scale = [0.13, 0.092], square = 0.15 },
+  { t = 0.33, poly = "oval", scale = [0.14, 0.098], square = 0.2, flat = [[270, 0.1]] },
+  { t = 0.45, poly = "oval", scale = [0.155, 0.105], square = 0.35, flat = [[270, 0.18]], pinch = [[270, 0.06, 18]] },
+  { t = 0.56, poly = "oval", scale = [0.16, 0.1], square = 0.45, flat = [[270, 0.15], [90, 0.08]] },
+  { t = 0.63, poly = "oval", scale = [0.125, 0.085], square = 0.3 },
   { t = 0.67, poly = "oval", scale = [0.062, 0.06] },
   { t = 0.72, poly = "oval", scale = [0.058, 0.06] },
-  { t = 0.755, poly = "oval", scale = [0.075, 0.09] },
-  { t = 0.8, poly = "oval", scale = [0.09, 0.103] },
-  { t = 0.86, poly = "oval", scale = [0.098, 0.108] },
-  { t = 0.93, poly = "oval", scale = [0.097, 0.106] },
+  { t = 0.755, poly = "oval", scale = [0.072, 0.088] },
+  { t = 0.8, poly = "oval", scale = [0.088, 0.102] },
+  { t = 0.86, poly = "oval", scale = [0.097, 0.108], flat = [[0, 0.06], [180, 0.06]] },
+  { t = 0.93, poly = "oval", scale = [0.097, 0.106], square = 0.1 },
   { t = 0.975, poly = "oval", scale = [0.08, 0.088] },
   { t = 1.0, poly = "oval", scale = [0.04, 0.045] },
 ]
-
-[[parts]]
-id = "nose"
-kind = "sweep"
-joints = ["head"]
-path = [[0.0, 0.115, 0.088], [0.0, 0.095, 0.118], [0.0, 0.074, 0.136]]
-bind = "rigid"
-material = "skin"
-sections = [
-  { t = 0.0, poly = "oval", scale = [0.008, 0.008] },
-  { t = 0.45, poly = "oval", scale = [0.009, 0.01] },
-  { t = 0.82, poly = "oval", scale = [0.016, 0.013] },
-  { t = 1.0, poly = "oval", scale = [0.014, 0.009] },
+# Chest, shoulder blades and seat under the clothes; a brow and
+# cheekbones on the face.
+bulges = [
+  { t = 0.53, angle = 66, size = [0.065, 0.075], height = 0.006, mirror = true },
+  { t = 0.56, angle = 236, size = [0.065, 0.055], height = 0.004, mirror = true },
+  { t = 0.04, angle = 250, size = [0.06, 0.065], height = 0.012, mirror = true },
+  { t = 0.852, angle = 46, size = [0.016, 0.026], height = 0.003, mirror = true },
+]
+ridges = [
+  { points = [[0.905, 48], [0.912, 66], [0.906, 82]], width = 0.012, height = 0.003, mirror = true },
 ]
 
+# Ears grow out of the head's sides, each a short cup.
 [[parts]]
 id = "ear_l"
 kind = "sweep"
 joints = ["head"]
-path = [[0.098, 0.062, -0.004], [0.106, 0.092, -0.012], [0.102, 0.122, -0.02]]
+path = [[0.072, 0.086, -0.014], [0.1, 0.088, -0.022], [0.113, 0.09, -0.032]]
 bind = "rigid"
 material = "skin"
 mirror_x = true
+join = "body"
+end = "cup"
 sections = [
-  { t = 0.0, poly = "oval", scale = [0.007, 0.012] },
-  { t = 0.35, poly = "oval", scale = [0.008, 0.022] },
-  { t = 0.75, poly = "oval", scale = [0.008, 0.024] },
-  { t = 1.0, poly = "oval", scale = [0.007, 0.014] },
+  { t = 0.0, poly = "oval", scale = [0.01, 0.017] },
+  { t = 0.55, poly = "oval", scale = [0.013, 0.025] },
+  { t = 1.0, poly = "oval", scale = [0.015, 0.028] },
 ]
 
 [[parts]]
@@ -162,6 +167,7 @@ bind = "smooth"
 material = "skin"
 join = { part = "body", at = "hip" }
 mirror_x = true
+bulges = [{ t = 0.5, angle = 270, size = [0.09, 0.04], height = 0.01 }]
 sections = [
   { t = 0.0, poly = "oval", scale = [0.085, 0.09] },
   { t = 0.12, poly = "oval", scale = [0.088, 0.09] },
@@ -181,7 +187,11 @@ bind = "smooth"
 material = "skin"
 join = "body"
 mirror_x = true
-hand = { length = 0.185, scale = [0.042, 0.015], palm = 0.5, fingers = 4, spread = 8, curl = 30, toward = [-0.75, -0.65, 0.0], thumb = { length = 0.065, spread = 40, curl = 20 } }
+hand = { length = 0.185, scale = [0.042, 0.015], palm = 0.5, fingers = 4, spread = 8, curl = 30, toward = [-0.75, -0.65, 0.0], thumb = { length = 0.065, spread = 40, curl = 20 }, detail = 0.7 }
+bulges = [
+  { t = 0.24, angle = 90, size = [0.06, 0.03], height = 0.006 },
+  { t = 0.66, angle = 120, size = [0.06, 0.028], height = 0.005 },
+]
 sections = [
   { t = 0.0, poly = "oval", scale = [0.05, 0.05] },
   { t = 0.15, poly = "oval", scale = [0.052, 0.05] },
@@ -210,6 +220,7 @@ sections = [
 
 [head]
 part = "body"
+nose = { t = 0.888, length = 0.055, width = 0.028, height = 0.022 }
 eyes = { t = 0.88, angle = 64, radius = 0.024, depth = 0.04, material = "socket", eyeball = { material = "eye", size = 0.72, iris = { material = "iris", size = 0.52 }, pupil = { material = "pupil" } }, lids = { open = 0.85 } }
 mouth = { t = 0.79, angle = 90, size = [0.026, 0.011], depth = 0.02, material = "mouth", jaw = "jaw", lips = { thickness = 0.0065, material = "lips" } }
 
@@ -304,7 +315,7 @@ kind = "curve_array"
 bind = "rigid"
 joints = ["head"]
 material = "hair"
-array = { part = "body", curve = [[0.985, 45], [0.99, 90], [0.985, 135]], count = 5, length = [0.08, 0.06], width = 0.027, thickness = 0.006, lift = 0.011, swing = [-30, 30] }
+array = { part = "body", curve = [[0.985, 45], [0.99, 90], [0.985, 135]], count = 5, length = [0.08, 0.06], width = 0.027, thickness = 0.006, lift = 0.011, swing = [-30, 30], detail = 0.7 }
 
 [[parts]]
 id = "locks_l"
@@ -313,7 +324,7 @@ bind = "rigid"
 joints = ["head"]
 material = "hair"
 mirror_x = true
-array = { part = "body", curve = [[0.975, 35], [0.97, 0], [0.97, -40], [0.975, -85]], count = 4, length = [0.1, 0.15], width = [0.03, 0.036], thickness = 0.007, lift = 0.011, swing = [-10, 5] }
+array = { part = "body", curve = [[0.975, 35], [0.97, 0], [0.97, -40], [0.975, -85]], count = 4, length = [0.1, 0.15], width = [0.03, 0.036], thickness = 0.007, lift = 0.011, swing = [-10, 5], detail = 0.7 }
 
 [[parts]]
 id = "brow_l"
@@ -322,4 +333,4 @@ bind = "rigid"
 joints = ["head"]
 material = "hair"
 mirror_x = true
-array = { part = "body", curve = [[0.915, 80], [0.922, 64], [0.914, 48]], count = 2, length = 0.026, width = 0.006, thickness = 0.0025, lift = 0.0015, swing = -78 }
+array = { part = "body", curve = [[0.915, 80], [0.922, 64], [0.914, 48]], count = 2, length = 0.026, width = 0.006, thickness = 0.0025, lift = 0.0015, swing = -78, detail = 0.7 }

@@ -111,6 +111,8 @@ pub struct Character {
     /// Sockets cut into sweeps: the face's eyes and mouth. A mirrored pair
     /// is one entry.
     pub sockets: Vec<Socket>,
+    /// Bulges, ridges and noses raised on sweeps, mirrored ones included.
+    pub forms: Vec<crate::forms::Form>,
     /// The finger and thumb joints of mitten hands, and how each closes.
     pub grips: Vec<Grip>,
     /// The eyelid joints, and how each closes the eye.
@@ -407,6 +409,10 @@ pub struct Part {
     pub cloth: Option<Cloth>,
     /// Barbs along a sweep, such as a moth's feathered antenna.
     pub plume: Option<Plume>,
+    /// Stretches of an `oval` sweep built finer than the rest: from and to
+    /// (as section `t`) and how much finer. Rings there are that much closer,
+    /// and each ring has 2 or 4 times the corners (the power of two nearest).
+    pub zones: Vec<[f64; 3]>,
 }
 
 /// Two rows of fine barbs along a sweep, from `from` of the way along it
@@ -542,6 +548,9 @@ impl Shell {
 pub enum End {
     /// A flat cap.
     Cap,
+    /// A cup: the end rolls over into a rim round a hollow, such as an
+    /// ear's bowl.
+    Cup,
     /// Narrows to a sharp point at the end of the spine (t = 1).
     Point,
     /// Splits into two hooked points.
@@ -586,7 +595,15 @@ pub struct Hand {
     pub thumb_curl_deg: f64,
     /// Rings added along the palm to match its corners, on an `oval` part.
     pub dense: bool,
+    /// How finely it is built: below [`HAND_LOW_DETAIL`], fingers and thumb
+    /// take fewer rings; the palm's rings are this much closer.
+    pub detail: f64,
 }
+
+/// A hand's `detail` below which its fingers and thumb take fewer rings.
+pub const HAND_LOW_DETAIL: f64 = 0.8;
+/// Least and most `detail` on a hand or a curve array.
+pub const SMALL_DETAIL: (f64, f64) = (0.5, 2.0);
 
 /// Most fingers a hand may have besides its thumb, and limits on its
 /// spread and curl, in degrees.
@@ -725,6 +742,33 @@ pub struct Section {
     pub scale: [f64; 2],
     /// Crease on the ring of edges round the sweep at this section; 0 is smooth.
     pub crease: f64,
+    /// How the section departs from an oval: squared, flattened or pinched.
+    pub profile: Profile,
+}
+
+/// Most flat sides, and most pinches, one section may have.
+pub const MAX_PROFILE_MARKS: usize = 4;
+
+/// A section's shape against an oval, in half-widths (an oval is the unit
+/// circle). Angles are the file's: 0 the character's left, 90 up, or
+/// forward on an upright spine, in radians.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Profile {
+    /// 0 an oval; toward 1 its sides straighten into a rounded square.
+    pub square: f64,
+    /// Sides cut flat: the direction each faces and how far in, as a share
+    /// of the half-width. Unused slots have amount 0.
+    pub flats: [(f64, f64); MAX_PROFILE_MARKS],
+    /// Pinches: where each is, how deep as a share of the radius there,
+    /// and its half-width as an angle. Unused slots have depth 0.
+    pub pinches: [(f64, f64, f64); MAX_PROFILE_MARKS],
+}
+
+impl Profile {
+    /// Whether the section is a plain oval.
+    pub fn is_plain(&self) -> bool {
+        self.square == 0.0 && self.flats.iter().all(|f| f.1 == 0.0) && self.pinches.iter().all(|p| p.1 == 0.0)
+    }
 }
 
 /// A cross-section's shape, as corners of the cage ring.
@@ -848,6 +892,7 @@ struct RawHead {
     mode: FaceMode,
     eyes: Option<RawEyes>,
     mouth: Option<RawMouth>,
+    nose: Option<RawNose>,
     /// A full face rig: bones placed from the eyes and mouth, and
     /// expressions.
     #[serde(default)]
@@ -1068,6 +1113,242 @@ struct RawPart {
     cloth: Option<RawCloth>,
     wing: Option<RawWing>,
     plume: Option<RawPlume>,
+    #[serde(default)]
+    bulges: Vec<RawBulge>,
+    #[serde(default)]
+    ridges: Vec<RawRidge>,
+    detail: Option<f64>,
+    #[serde(default)]
+    zones: Vec<RawZone>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawZone {
+    t: [f64; 2],
+    detail: f64,
+}
+
+/// Least and most `detail` on a part.
+pub const PART_DETAIL: (f64, f64) = (0.25, 4.0);
+/// Least and most `detail` in a zone.
+pub const ZONE_DETAIL: (f64, f64) = (1.0, 4.0);
+
+/// A sweep's `zones`, checked: each within the sweep's sections, none
+/// overlapping another. Only an `oval` sweep that is not joined to another
+/// takes them.
+fn check_zones(p: &str, rp: &RawPart, sections: &[Section], auto: bool, errs: &mut Vec<Diagnostic>) -> Vec<[f64; 3]> {
+    if rp.zones.is_empty() {
+        return Vec::new();
+    }
+    if !auto {
+        errs.push(Diagnostic::new(
+            "bad_value",
+            format!("{p}.zones"),
+            "zones need a sweep whose corners tool-0 chooses",
+            "use poly = \"oval\" on every section, or remove zones",
+        ));
+        return Vec::new();
+    }
+    if rp.join.is_some() {
+        errs.push(Diagnostic::new(
+            "bad_value",
+            format!("{p}.zones"),
+            "a joined sweep keeps its corners all along, so it takes no zones",
+            "put zones on the sweep it joins, or remove them",
+        ));
+        return Vec::new();
+    }
+    let (Some(first), Some(last)) = (sections.first(), sections.last()) else { return Vec::new() };
+    let mut out: Vec<[f64; 3]> = Vec::new();
+    for (k, z) in rp.zones.iter().enumerate() {
+        let zp = format!("{p}.zones[{k}]");
+        let [lo, hi] = z.t;
+        if !(lo.is_finite() && hi.is_finite() && lo < hi && lo >= first.t - 1e-9 && hi <= last.t + 1e-9) {
+            errs.push(Diagnostic::new(
+                "bad_value",
+                format!("{zp}.t"),
+                format!("[{lo}, {hi}] is not a stretch of the sweep, {} to {}", first.t, last.t),
+                format!("use [from, to] with from below to, both from {} to {}, e.g. t = [0.7, 1.0]", first.t, last.t),
+            ));
+            continue;
+        }
+        if !(z.detail.is_finite() && (ZONE_DETAIL.0..=ZONE_DETAIL.1).contains(&z.detail)) {
+            errs.push(Diagnostic::new(
+                "bad_value",
+                format!("{zp}.detail"),
+                format!("{} is outside {} to {}", z.detail, ZONE_DETAIL.0, ZONE_DETAIL.1),
+                "use how many times finer the stretch is built, e.g. detail = 2 for twice the corners and rings",
+            ));
+            continue;
+        }
+        if let Some(o) = out.iter().find(|o| lo < o[1] && hi > o[0]) {
+            errs.push(Diagnostic::new(
+                "bad_value",
+                format!("{zp}.t"),
+                format!("[{lo}, {hi}] overlaps the zone [{}, {}]", o[0], o[1]),
+                "give each stretch one zone",
+            ));
+            continue;
+        }
+        out.push([lo, hi, z.detail]);
+    }
+    out
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBulge {
+    t: f64,
+    angle: f64,
+    size: [f64; 2],
+    height: f64,
+    #[serde(default)]
+    mirror: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRidge {
+    points: Vec<[f64; 2]>,
+    width: f64,
+    height: f64,
+    #[serde(default)]
+    mirror: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawNose {
+    t: f64,
+    #[serde(default = "default_nose_angle")]
+    angle: f64,
+    length: f64,
+    width: f64,
+    height: f64,
+}
+
+fn default_nose_angle() -> f64 {
+    90.0
+}
+
+/// Largest size of a bulge, ridge or nose, in metres.
+pub const MAX_FORM_SIZE: f64 = 1.0;
+
+/// The bulges and ridges of each sweep, and the head's nose, checked and
+/// with mirrored ones added: a mirrored form is the same form at
+/// `180 - angle`.
+fn check_forms(raw: &RawCharacter, parts: &[Part], errs: &mut Vec<Diagnostic>) -> Vec<crate::forms::Form> {
+    use crate::forms::{Form, FormKind};
+    let mut out = Vec::new();
+    let target = |p: &str, id: &str, errs: &mut Vec<Diagnostic>| -> Option<(usize, f64, f64)> {
+        let i = parts.iter().position(|q| q.id == id)?;
+        let q = &parts[i];
+        if !q.is_sweep() || q.sections.is_empty() || q.sections[0].poly == Poly::Rect {
+            errs.push(Diagnostic::new(
+                "bad_value",
+                p.to_string(),
+                format!("`{id}` is not an oval sweep, so it cannot take bulges, ridges or a nose"),
+                "put them on a sweep with oval sections",
+            ));
+            return None;
+        }
+        Some((i, q.sections[0].t, q.sections[q.sections.len() - 1].t))
+    };
+    let t_ok = |t: f64, lo: f64, hi: f64| t.is_finite() && t >= lo && t <= hi;
+    let size_ok = |v: f64| v.is_finite() && v > 0.0 && v <= MAX_FORM_SIZE;
+    let height_ok = |h: f64, reach: f64| h.is_finite() && h != 0.0 && h.abs() <= reach;
+    for (ri, rp) in raw.parts.iter().enumerate() {
+        if rp.bulges.is_empty() && rp.ridges.is_empty() {
+            continue;
+        }
+        let p = format!("parts[{ri}]");
+        let Some((part, lo, hi)) = target(&p, &rp.id, errs) else { continue };
+        for (k, b) in rp.bulges.iter().enumerate() {
+            let bp = format!("{p}.bulges[{k}]");
+            let mut ok = true;
+            if !t_ok(b.t, lo, hi) {
+                errs.push(Diagnostic::new("bad_value", format!("{bp}.t"), format!("{} is outside the sweep's sections, {lo} to {hi}", b.t), format!("use a t from {lo} to {hi}")));
+                ok = false;
+            }
+            if !b.angle.is_finite() {
+                errs.push(Diagnostic::new("bad_value", format!("{bp}.angle"), "the angle is not a number", "use degrees round the sweep: 0 left, 90 up or forward"));
+                ok = false;
+            }
+            if !b.size.iter().all(|&v| size_ok(v)) {
+                errs.push(Diagnostic::new("bad_value", format!("{bp}.size"), format!("{:?} is not a size", b.size), format!("use half-extents in metres along the spine and round it, above 0 and at most {MAX_FORM_SIZE}, e.g. size = [0.06, 0.05]")));
+                ok = false;
+            }
+            let reach = b.size[0].max(b.size[1]);
+            if !height_ok(b.height, reach) {
+                errs.push(Diagnostic::new("bad_value", format!("{bp}.height"), format!("{} is not a height for a bulge {reach} m across", b.height), "use metres out from the surface (below 0 to sink it), not 0 and at most the bulge's larger size"));
+                ok = false;
+            }
+            if !ok {
+                continue;
+            }
+            for angle in if b.mirror { vec![b.angle, 180.0 - b.angle] } else { vec![b.angle] } {
+                out.push(Form { part, kind: FormKind::Bulge { t: b.t, angle, size: b.size }, height: b.height });
+            }
+        }
+        for (k, r) in rp.ridges.iter().enumerate() {
+            let rp_ = format!("{p}.ridges[{k}]");
+            let mut ok = true;
+            if r.points.len() < 2 || r.points.iter().any(|q| !t_ok(q[0], lo, hi) || !q[1].is_finite()) {
+                errs.push(Diagnostic::new(
+                    "bad_value",
+                    format!("{rp_}.points"),
+                    "a ridge runs through at least 2 points on the sweep",
+                    format!("use [t, angle] points with t from {lo} to {hi}, e.g. points = [[0.86, 60], [0.88, 90], [0.86, 120]]"),
+                ));
+                ok = false;
+            }
+            if !size_ok(r.width) {
+                errs.push(Diagnostic::new("bad_value", format!("{rp_}.width"), format!("{} is not a width", r.width), format!("use its half-width in metres, above 0 and at most {MAX_FORM_SIZE}, e.g. width = 0.01")));
+                ok = false;
+            }
+            if ok && !height_ok(r.height, 2.0 * r.width) {
+                errs.push(Diagnostic::new("bad_value", format!("{rp_}.height"), format!("{} is not a height for a ridge {} m wide", r.height, r.width), "use metres out from the surface (below 0 for a groove), not 0 and at most twice its width"));
+                ok = false;
+            }
+            if !ok {
+                continue;
+            }
+            out.push(Form { part, kind: FormKind::Ridge { points: r.points.clone(), width: r.width }, height: r.height });
+            if r.mirror {
+                let points = r.points.iter().map(|q| [q[0], 180.0 - q[1]]).collect();
+                out.push(Form { part, kind: FormKind::Ridge { points, width: r.width }, height: r.height });
+            }
+        }
+    }
+    if let Some(head) = &raw.head
+        && let Some(n) = &head.nose
+        && let Some((part, lo, hi)) = target("head.nose", &head.part, errs)
+    {
+        let mut ok = true;
+        if !t_ok(n.t, lo, hi) {
+            errs.push(Diagnostic::new("bad_value", "head.nose.t", format!("{} is outside the head's sections, {lo} to {hi}", n.t), "use where the bridge starts, between the eyes, e.g. the eyes' t"));
+            ok = false;
+        }
+        if !n.angle.is_finite() {
+            errs.push(Diagnostic::new("bad_value", "head.nose.angle", "the angle is not a number", "use 90 for the front of an upright head"));
+            ok = false;
+        }
+        for (field, v) in [("length", n.length), ("width", n.width)] {
+            if !size_ok(v) {
+                errs.push(Diagnostic::new("bad_value", format!("head.nose.{field}"), format!("{v} is not a size"), format!("use metres, above 0 and at most {MAX_FORM_SIZE}")));
+                ok = false;
+            }
+        }
+        if !(n.height.is_finite() && n.height > 0.0 && n.height <= n.length.max(n.width)) {
+            errs.push(Diagnostic::new("bad_value", "head.nose.height", format!("{} is not a height for this nose", n.height), "use how far its tip stands out, in metres, above 0 and at most its length"));
+            ok = false;
+        }
+        if ok {
+            out.push(Form { part, kind: FormKind::Nose { t: n.t, angle: n.angle, length: n.length, width: n.width }, height: n.height });
+        }
+    }
+    out
 }
 
 #[derive(Debug, Deserialize)]
@@ -1268,6 +1549,7 @@ struct RawArray {
     thickness: f64,
     lift: Option<f64>,
     swing: Option<RawRamp>,
+    detail: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1347,6 +1629,7 @@ struct RawHand {
     curl: f64,
     toward: Option<[f64; 3]>,
     thumb: RawThumb,
+    detail: Option<f64>,
 }
 
 fn default_fingers() -> i64 {
@@ -1435,6 +1718,7 @@ fn default_paw_curl() -> f64 {
 enum RawEnd {
     Cap,
     Point,
+    Cup,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1521,6 +1805,14 @@ struct RawSection {
     scale: [f64; 2],
     #[serde(default)]
     crease: f64,
+    #[serde(default)]
+    square: f64,
+    /// `[angle, amount]` pairs.
+    #[serde(default)]
+    flat: Vec<[f64; 2]>,
+    /// `[angle, depth, width]` triples.
+    #[serde(default)]
+    pinch: Vec<[f64; 3]>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2004,11 +2296,13 @@ fn check_sections(p: &str, rp: &RawPart, density: &Density, errs: &mut Vec<Diagn
                 "use half-widths in metres, e.g. scale = [0.1, 0.08]",
             ));
         }
+        let profile = check_profile(&sp, s, poly, errs);
         sections.push(Section {
             t: s.t,
             poly: poly.unwrap_or(Poly::Oval(0)),
             scale: s.scale,
             crease: s.crease,
+            profile,
         });
     }
     let auto = !rp.sections.is_empty() && rp.sections.iter().all(|s| s.poly == AUTO_POLY);
@@ -2030,6 +2324,89 @@ fn check_sections(p: &str, rp: &RawPart, density: &Density, errs: &mut Vec<Diagn
     let thin = (auto && widest > 0.0 && rp.join.is_none() && plain_end && density.cage(widest) <= (AUTO_MIN_SIDES - 4) as f64)
         .then_some(density.tolerance);
     (sections, auto, thin)
+}
+
+/// Most a flat side may cut in, as a share of the half-width.
+pub const MAX_FLAT: f64 = 0.6;
+/// Deepest pinch, as a share of the radius.
+pub const MAX_PINCH: f64 = 0.5;
+/// Narrowest and widest pinch half-width, in degrees.
+pub const PINCH_WIDTH: (f64, f64) = (5.0, 120.0);
+
+/// A section's `square`, `flat` and `pinch`, which an oval section may have.
+fn check_profile(sp: &str, s: &RawSection, poly: Option<Poly>, errs: &mut Vec<Diagnostic>) -> Profile {
+    let mut profile = Profile::default();
+    let any = s.square != 0.0 || !s.flat.is_empty() || !s.pinch.is_empty();
+    if any && poly == Some(Poly::Rect) {
+        errs.push(Diagnostic::new(
+            "bad_value",
+            format!("{sp}.poly"),
+            "a `rect` section is already square, so it takes no `square`, `flat` or `pinch`",
+            "use poly = \"oval\" to shape the section",
+        ));
+        return profile;
+    }
+    if !(s.square.is_finite() && (0.0..=1.0).contains(&s.square)) {
+        errs.push(Diagnostic::new(
+            "bad_value",
+            format!("{sp}.square"),
+            format!("{} is outside 0 to 1", s.square),
+            "use 0 for an oval, up to 1 for a rounded square",
+        ));
+    } else {
+        profile.square = s.square;
+    }
+    let angle_ok = |a: f64| a.is_finite() && (-360.0..=360.0).contains(&a);
+    if s.flat.len() > MAX_PROFILE_MARKS {
+        errs.push(Diagnostic::new(
+            "bad_value",
+            format!("{sp}.flat"),
+            format!("{} flat sides, more than {MAX_PROFILE_MARKS}", s.flat.len()),
+            format!("keep at most {MAX_PROFILE_MARKS} flat sides on one section"),
+        ));
+    }
+    for (k, &[angle, amount]) in s.flat.iter().take(MAX_PROFILE_MARKS).enumerate() {
+        if !angle_ok(angle) || !(amount.is_finite() && amount > 0.0 && amount <= MAX_FLAT) {
+            errs.push(Diagnostic::new(
+                "bad_value",
+                format!("{sp}.flat[{k}]"),
+                format!("[{angle}, {amount}] is not a side to flatten"),
+                format!("use [angle, amount]: the side's direction in degrees (0 left, 90 up or forward), and how far in from above 0 to {MAX_FLAT}, e.g. [270, 0.3] for a flat back"),
+            ));
+            continue;
+        }
+        profile.flats[k] = (angle.to_radians(), amount);
+    }
+    if s.pinch.len() > MAX_PROFILE_MARKS {
+        errs.push(Diagnostic::new(
+            "bad_value",
+            format!("{sp}.pinch"),
+            format!("{} pinches, more than {MAX_PROFILE_MARKS}", s.pinch.len()),
+            format!("keep at most {MAX_PROFILE_MARKS} pinches on one section"),
+        ));
+    }
+    for (k, &[angle, depth, width]) in s.pinch.iter().take(MAX_PROFILE_MARKS).enumerate() {
+        let ok = angle_ok(angle)
+            && depth.is_finite()
+            && depth > 0.0
+            && depth <= MAX_PINCH
+            && width.is_finite()
+            && (PINCH_WIDTH.0..=PINCH_WIDTH.1).contains(&width);
+        if !ok {
+            errs.push(Diagnostic::new(
+                "bad_value",
+                format!("{sp}.pinch[{k}]"),
+                format!("[{angle}, {depth}, {width}] is not a pinch"),
+                format!(
+                    "use [angle, depth, width]: where in degrees, how deep from above 0 to {MAX_PINCH} of the radius, and its half-width from {} to {} degrees, e.g. [270, 0.15, 25] for a groove down the back",
+                    PINCH_WIDTH.0, PINCH_WIDTH.1
+                ),
+            ));
+            continue;
+        }
+        profile.pinches[k] = (angle.to_radians(), depth, width.to_radians());
+    }
+    profile
 }
 
 /// How a sweep's last end is closed: `end` or `claw`, not both.
@@ -2090,6 +2467,7 @@ fn check_end(p: &str, rp: &RawPart, sections: &[Section], errs: &mut Vec<Diagnos
             End::Cap
         }
         (None | Some(RawEnd::Cap), None) => End::Cap,
+        (Some(RawEnd::Cup), None) => End::Cup,
         (Some(RawEnd::Point), None) => {
             if let Some(s) = last
                 && s.t.is_finite()
@@ -2400,7 +2778,23 @@ fn check_hand(p: &str, raw: &RawHand, sections: &[Section], errs: &mut Vec<Diagn
         thumb_spread_deg: raw.thumb.spread,
         thumb_curl_deg: raw.thumb.curl,
         dense: false,
+        detail: small_detail(&hp, raw.detail, errs),
     })
+}
+
+/// A hand's or curve array's `detail`, checked; 1 when not given.
+fn small_detail(p: &str, detail: Option<f64>, errs: &mut Vec<Diagnostic>) -> f64 {
+    let d = detail.unwrap_or(1.0);
+    if d.is_finite() && (SMALL_DETAIL.0..=SMALL_DETAIL.1).contains(&d) {
+        return d;
+    }
+    errs.push(Diagnostic::new(
+        "bad_value",
+        format!("{p}.detail"),
+        format!("{d} is outside {} to {}", SMALL_DETAIL.0, SMALL_DETAIL.1),
+        "use how many times finer (above 1) or coarser (below 1) tool-0 builds it, e.g. detail = 0.7",
+    ));
+    1.0
 }
 
 /// A paw's fields, and the sections it needs: an oval of two corners per
@@ -2928,6 +3322,7 @@ fn lay_array(
         ));
         return Vec::new();
     };
+    let chunk_sides = crate::hair::sides(small_detail(&format!("{p}.array"), a.detail, errs));
     let start = errs.len();
     for (field, present) in [
         ("sections", !rp.sections.is_empty()),
@@ -3099,7 +3494,7 @@ fn lay_array(
                 joints: vec![joint],
                 bones: vec![joint],
                 spine: spine_pts,
-                sections: crate::hair::sections(&chunk),
+                sections: crate::hair::sections(&chunk, chunk_sides),
                 corner_crease: 0.0,
                 sheet: None,
                 shell: None,
@@ -3117,6 +3512,7 @@ fn lay_array(
                 strap: None,
                 cloth: None,
                 plume: None,
+                zones: Vec::new(),
             }
         })
         .collect()
@@ -3313,6 +3709,7 @@ fn lay_strap(p: &str, rp: &RawPart, material: usize, parts: &[Part], part_ids: &
         }),
         cloth: None,
         plume: None,
+        zones: Vec::new(),
     })
 }
 
@@ -3559,6 +3956,7 @@ fn lay_cloth(
             thickness: c.thickness,
         }),
         plume: None,
+        zones: Vec::new(),
     })
 }
 
@@ -3905,6 +4303,7 @@ fn lay_wing(
             thickness: w.thickness,
         }),
         plume: None,
+        zones: Vec::new(),
     })
 }
 
@@ -4723,6 +5122,7 @@ fn validate(raw: RawCharacter, coarsen: f64) -> Result<(Character, Vec<Diagnosti
         // shape
         let mut plume = None;
         let mut thin = None;
+        let mut zones: Vec<[f64; 3]> = Vec::new();
         let (part_joints, spine, sections, sheet, shell, end, shape_ok, auto) = match rp.kind {
             PartKind::Sweep => {
                 for (field, present) in [("attach", rp.attach.is_some()), ("rays", !rp.rays.is_empty())] {
@@ -4745,7 +5145,21 @@ fn validate(raw: RawCharacter, coarsen: f64) -> Result<(Character, Vec<Diagnosti
                 } else {
                     check_path(&p, rp, bind, &joints, &joint_index, &joint_ids, &mut errs)
                 };
-                let (sections, auto, thin_tol) = check_sections(&p, rp, &density, &mut errs);
+                let detail = rp.detail.unwrap_or(1.0);
+                if !(detail.is_finite() && (PART_DETAIL.0..=PART_DETAIL.1).contains(&detail)) {
+                    errs.push(Diagnostic::new(
+                        "bad_value",
+                        format!("{p}.detail"),
+                        format!("{detail} is outside {} to {}", PART_DETAIL.0, PART_DETAIL.1),
+                        "use how many times finer (above 1) or coarser (below 1) tool-0 builds this sweep, e.g. detail = 1.5",
+                    ));
+                }
+                let part_density = Density {
+                    tolerance: density.tolerance / detail.clamp(PART_DETAIL.0, PART_DETAIL.1).powi(2),
+                    level: density.level,
+                };
+                let (sections, auto, thin_tol) = check_sections(&p, rp, &part_density, &mut errs);
+                zones = check_zones(&p, rp, &sections, auto, &mut errs);
                 thin = thin_tol;
                 check_crease(format!("{p}.corner_crease"), rp.corner_crease, &mut errs);
                 if let Some(first) = sections.first()
@@ -4830,6 +5244,7 @@ fn validate(raw: RawCharacter, coarsen: f64) -> Result<(Character, Vec<Diagnosti
                 strap: None,
                 cloth: None,
                 plume,
+                zones,
             });
             part_raw.push(i);
         }
@@ -5044,6 +5459,7 @@ fn validate(raw: RawCharacter, coarsen: f64) -> Result<(Character, Vec<Diagnosti
         None => (Vec::new(), None, None),
     };
     check_joins(&raw, &part_raw, &part_ids, &mut parts, &joints, &mirror_of, &materials, &sockets, &mut errs);
+    let forms = check_forms(&raw, &parts, &mut errs);
     // Each curve_array's chunks: sweeps rigid on its joint, over its host.
     for &(i, material) in &arrays {
         let rp = &raw.parts[i];
@@ -5264,6 +5680,7 @@ fn validate(raw: RawCharacter, coarsen: f64) -> Result<(Character, Vec<Diagnosti
             helpers,
             springs,
             sockets,
+            forms,
             grips,
             blinks,
             shading,
@@ -6416,6 +6833,7 @@ fn eyeball_part(id: String, host: &Part, socket: &Socket, material: usize, size:
         strap: None,
         cloth: None,
         plume: None,
+        zones: Vec::new(),
     }
 }
 
@@ -6803,6 +7221,47 @@ base = "#6FA36B"
 
     fn errors(src: &str) -> Vec<Diagnostic> {
         parse(src).expect_err("expected errors")
+    }
+
+    #[test]
+    fn shape_marks_are_checked_with_fixes() {
+        let src = GOOD
+            .replace(
+                r#"  { t = 0.0, poly = "oval_8", scale = [0.2, 0.2] },"#,
+                r#"  { t = 0.0, poly = "oval_8", scale = [0.2, 0.2], flat = [[90, 0.9]] },"#,
+            )
+            .replace(
+                "material = \"goo\"\nsections",
+                "material = \"goo\"\nzones = [{ t = [0.2, 0.6], detail = 2 }]\n\
+                 bulges = [{ t = 1.4, angle = 90, size = [0.05, 0.05], height = 0.01 }]\nsections",
+            );
+        let errs = errors(&src);
+        let paths: Vec<&str> = errs.iter().map(|d| d.path.as_str()).collect();
+        assert_eq!(paths, ["parts[0].sections[0].flat[0]", "parts[0].zones", "parts[0].bulges[0].t"], "{errs:?}");
+        assert!(errs.iter().all(|d| !d.fix.is_empty()));
+    }
+
+    #[test]
+    fn shape_marks_parse_onto_the_part() {
+        let src = GOOD.replace("oval_8", "oval").replace(
+            r#"  { t = 0.0, poly = "oval", scale = [0.2, 0.2] },"#,
+            r#"  { t = 0.0, poly = "oval", scale = [0.2, 0.2], square = 0.5, flat = [[270, 0.3]], pinch = [[90, 0.2, 30]] },"#,
+        );
+        let src = src.replace(
+            "material = \"goo\"\nsections",
+            "material = \"goo\"\nzones = [{ t = [0.2, 0.6], detail = 2 }]\n\
+             ridges = [{ points = [[0.3, 60], [0.5, 120]], width = 0.02, height = 0.01, mirror = true }]\nsections",
+        );
+        let (ch, warnings) = parse(&src).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let p = &ch.parts[0].sections[0].profile;
+        assert_eq!(p.square, 0.5);
+        assert!((p.flats[0].0 - 270f64.to_radians()).abs() < 1e-12 && p.flats[0].1 == 0.3);
+        assert!((p.pinches[0].0 - 90f64.to_radians()).abs() < 1e-12 && p.pinches[0].1 == 0.2);
+        assert!(ch.parts[0].sections[1].profile.is_plain());
+        assert_eq!(ch.parts[0].zones, vec![[0.2, 0.6, 2.0]]);
+        // A mirrored ridge is two forms.
+        assert_eq!(ch.forms.len(), 2);
     }
 
     #[test]
@@ -7474,7 +7933,7 @@ sections = [
     #[test]
     fn cover_and_chunk_problems_are_reported() {
         let first = |src: String| errors(&src)[0].clone();
-        let e = first(ADVENTURER.replace("{ part = \"arm_l\", t = [0.0, 0.42] }", "{ part = \"ear_l\", t = [0.0, 0.42] }"));
+        let e = first(ADVENTURER.replace("{ part = \"arm_l\", t = [0.0, 0.42] }", "{ part = \"boot_l\", t = [0.0, 0.42] }"));
         assert!(e.problem.contains("not joined into the same surface"), "{e:?}");
         // A rigid cover names the one joint it follows.
         let e = first(ADVENTURER.replacen("bind = \"follow\"\nmaterial = \"tunic\"", "bind = \"rigid\"\nmaterial = \"tunic\"", 1));

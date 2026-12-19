@@ -73,6 +73,14 @@ const THUMB_TILT: f64 = 0.35;
 /// two outer joints' share of its curl.
 const THUMB_PHALANX: [f64; 3] = [0.42, 0.3, 0.28];
 const THUMB_CURL_SHARE: [f64; 2] = [0.5, 0.5];
+/// A coarse hand's finger rings (see [`FINGER_RINGS`]): one at each
+/// knuckle, one along the first and last segment, and the last before the
+/// tip.
+const FINGER_RINGS_LOW: [(usize, f64, f64, f64); 5] =
+    [(0, 0.4, 0.93, 0.9), (0, 1.0, 0.92, 0.9), (1, 1.0, 0.86, 0.84), (2, 0.6, 0.78, 0.72), (2, 0.93, 0.56, 0.5)];
+/// A coarse hand's thumb rings (see [`THUMB_RINGS`]).
+const THUMB_RINGS_LOW: [(f64, f64); 5] = [(0.15, 0.97), (0.42, 0.92), (0.66, 0.86), (0.85, 0.78), (0.95, 0.52)];
+
 /// The thumb's rings: fraction of its length and size against its root.
 /// The last comes before the round tip.
 const THUMB_RINGS: [(f64, f64); 7] = [
@@ -312,7 +320,7 @@ pub(crate) fn hand_layout(spine: &Spine, t_last: f64, h: &Hand, wrist: [f64; 2])
     let palm_length = h.palm * h.length;
     let step = if h.dense {
         let [a, b] = h.scale;
-        PI * (3.0 * (a + b) - ((3.0 * a + b) * (a + 3.0 * b)).sqrt()) / sides as f64
+        PI * (3.0 * (a + b) - ((3.0 * a + b) * (a + 3.0 * b)).sqrt()) / sides as f64 / h.detail
     } else {
         0.0
     };
@@ -621,7 +629,8 @@ pub(crate) fn build(b: &mut Builder, ring: &[u32], h: &Hand, spine: &Spine, t_la
         let e = 2.0 / FINGER_SQUARE;
         let mut prev = root;
         let mut v_prev = finger_v0;
-        for (seg, a, sa, su) in FINGER_RINGS {
+        let rings: &[(usize, f64, f64, f64)] = if h.detail < crate::file::HAND_LOW_DETAIL { &FINGER_RINGS_LOW } else { &FINGER_RINGS };
+        for &(seg, a, sa, su) in rings {
             let (centre, across, up) = dg.at(seg, a);
             let dist = dg.distance(seg, a);
             let share = digit_share(fi + 1, dg, dist, KNUCKLE_SHARE, zone, zone);
@@ -671,7 +680,8 @@ pub(crate) fn build(b: &mut Builder, ring: &[u32], h: &Hand, spine: &Spine, t_la
     let zone = BEND_ZONE * lay.thumb_radius;
     let mut prev = rim;
     let mut v_prev = v0;
-    for (u, size) in THUMB_RINGS {
+    let rings: &[(f64, f64)] = if h.detail < crate::file::HAND_LOW_DETAIL { &THUMB_RINGS_LOW } else { &THUMB_RINGS };
+    for &(u, size) in rings {
         let dist = u * thumb_length;
         let (seg, a) = if dist <= th.lengths[0] {
             (0, dist / th.lengths[0])

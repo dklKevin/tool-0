@@ -23,8 +23,19 @@ const GRAVITY: f64 = 0.18;
 const SECTIONS: [(f64, f64, f64); 4] = [(0.0, 0.55, 0.6), (0.12, 1.0, 1.0), (0.5, 0.9, 1.0), (0.78, 0.55, 0.75)];
 /// Rings between the sections, so a chunk keeps the curve of its path.
 pub const RINGS: [f64; 3] = [0.06, 0.3, 0.62];
-/// Corners round a chunk.
+/// Corners round a chunk; 4 on a coarse array and 8 on a fine one.
 pub const SIDES: usize = 6;
+
+/// Corners round each chunk of an array of `detail`.
+pub fn sides(detail: f64) -> usize {
+    if detail < 0.8 {
+        4
+    } else if detail > 1.3 {
+        8
+    } else {
+        SIDES
+    }
+}
 
 /// One chunk's root and shape.
 #[derive(Debug, Clone, Copy)]
@@ -101,14 +112,15 @@ pub fn path(host: &Part, chunk: &Chunk) -> (Vec<DVec3>, DVec3) {
 }
 
 /// The sections of a chunk.
-pub fn sections(chunk: &Chunk) -> Vec<Section> {
+pub fn sections(chunk: &Chunk, sides: usize) -> Vec<Section> {
     SECTIONS
         .iter()
         .map(|&(t, w, th)| Section {
             t,
-            poly: Poly::Oval(SIDES),
+            poly: Poly::Oval(sides),
             scale: [chunk.width * w, chunk.thickness * th],
             crease: 0.0,
+            profile: Default::default(),
         })
         .collect()
 }

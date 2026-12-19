@@ -23,7 +23,7 @@
 use glam::{DQuat, DVec3};
 
 use crate::file::{Blink, Jaw, Part, Socket};
-use crate::geometry::{Spine, phi_of, scale_at, surface_at, surface_normal};
+use crate::geometry::{Spine, phi_of, surface_at, surface_normal};
 
 /// How far below the skin, against its reach, a bone sits.
 const DEPTH: f64 = 0.2;
@@ -98,13 +98,7 @@ pub struct Frame {
 
 /// The nearest point on `host`'s surface to `q`, and the way out there.
 fn onto(host: &Part, spine: &Spine, q: DVec3) -> (DVec3, DVec3) {
-    let first = host.sections[0].t;
-    let last = host.sections[host.sections.len() - 1].t;
-    let t = spine.nearest(q).clamp(first, last);
-    let f = spine.frame(t);
-    let [sx, sy] = scale_at(host, t);
-    let o = q - f.centre;
-    let phi = (o.dot(f.depth) / sy).atan2(o.dot(f.across) / sx);
+    let (t, _, phi) = crate::geometry::locate(host, spine, q);
     (surface_at(host, spine, t, phi), surface_normal(host, spine, t, phi))
 }
 

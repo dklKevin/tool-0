@@ -212,6 +212,12 @@ impl Spine {
         }
     }
 
+    /// +1 or -1: the sign that turns `depth` toward up, or toward forward
+    /// on an upright spine.
+    pub fn up_sign(&self) -> f64 {
+        self.up_sign
+    }
+
     /// Length in metres.
     pub fn total(&self) -> f64 {
         *self.dist.last().unwrap()
@@ -350,6 +356,21 @@ pub(crate) fn ring_ts(part: &Part, distances: &[f64]) -> Vec<f64> {
         return thin_rings(part, distances, ts, tol);
     }
     let step = ring_step(part);
+    // A zone's edges are rings, so each gap lies in one zone or none; an
+    // edge close to a ring already there (a joint's, where the spine may
+    // bend) moves onto it, so no two rings nearly touch.
+    if !part.zones.is_empty() {
+        let near = 0.5 * step / total;
+        let edges: Vec<f64> = part
+            .zones
+            .iter()
+            .flat_map(|z| [z[0], z[1]])
+            .filter(|&t| t > first && t < last && !ts.iter().any(|&r| (r - t).abs() < near))
+            .collect();
+        ts.extend(edges);
+        ts.sort_by(f64::total_cmp);
+        ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    }
     // Each bent inner joint keeps clear the distance a ring of its size,
     // turned half the bend, reaches along the spine, and a little more.
     let mut clear: Vec<(f64, f64)> = Vec::new();
@@ -364,7 +385,8 @@ pub(crate) fn ring_ts(part: &Part, distances: &[f64]) -> Vec<f64> {
     }
     let mut out = vec![ts[0]];
     for w in ts.windows(2) {
-        let pieces = ((w[1] - w[0]) * total / step).ceil().max(1.0) as usize;
+        let fine = zone_detail(part, 0.5 * (w[0] + w[1]));
+        let pieces = ((w[1] - w[0]) * total * fine / step).ceil().max(1.0) as usize;
         for j in 1..pieces {
             let t = w[0] + (w[1] - w[0]) * j as f64 / pieces as f64;
             if !clear.iter().any(|&(d, half)| (t * total - d).abs() < half) {
@@ -374,6 +396,89 @@ pub(crate) fn ring_ts(part: &Part, distances: &[f64]) -> Vec<f64> {
         out.push(w[1]);
     }
     out
+}
+
+/// How far subdivision draws an oval ring of `n` corners in, at its
+/// corners: the smooth ring's size against the cage's.
+pub fn ring_shrink(n: usize) -> f64 {
+    (2.0 + (2.0 * PI / n as f64).cos()) / 3.0
+}
+
+/// What a ring of `n` corners on a sweep of `base` corners is scaled by, so
+/// it smooths to the size the sweep's own rings do: a zone's finer rings
+/// are drawn in less, and would stand proud of the rings beside them.
+pub fn zone_scale(base: usize, n: usize) -> f64 {
+    if n == base { 1.0 } else { ring_shrink(base) / ring_shrink(n) }
+}
+
+/// How much finer the zone round `t` builds its sweep: 1 outside any.
+pub fn zone_detail(part: &Part, t: f64) -> f64 {
+    part.zones
+        .iter()
+        .find(|z| t >= z[0] - 1e-9 && t <= z[1] + 1e-9)
+        .map_or(1.0, |z| z[2])
+}
+
+/// Corners round each ring at `ts`: the sweep's own, times 2 or 4 in a
+/// zone (the power of two nearest its detail). Neighbouring rings differ
+/// by at most twice, so a zone's first ring may have fewer than its others.
+pub fn ring_sides(part: &Part, ts: &[f64]) -> Vec<usize> {
+    let base = part.sections[0].poly.sides();
+    let mut m: Vec<usize> = ts
+        .iter()
+        .map(|&t| {
+            let d = zone_detail(part, t);
+            1usize << (d.log2().round().clamp(0.0, 2.0) as u32)
+        })
+        .collect();
+    for r in 1..m.len() {
+        m[r] = m[r].min(2 * m[r - 1]);
+    }
+    for r in (0..m.len().saturating_sub(1)).rev() {
+        m[r] = m[r].min(2 * m[r + 1]);
+    }
+    m.into_iter().map(|k| base * k).collect()
+}
+
+/// The faces between a ring of `na` corners and the next of `nb`, as
+/// (on the next ring, corner) pairs running the way the sweep's quads do. A
+/// corner may be numbered `n`: the first again, at the end of the U seam.
+///
+/// Equal rings take quads. Where one ring has twice the corners of the
+/// other, every two edges of the coarser ring meet four of the finer one in
+/// three quads: one rising from the coarser ring's middle corner to three
+/// corners of the finer, between two that rise as usual. All faces stay
+/// quads, and of every four finer corners only one has three edges, so
+/// smoothing leaves no ridge along the change.
+pub fn ring_faces(na: usize, nb: usize) -> Vec<Vec<(bool, usize)>> {
+    if na == nb {
+        (0..na).map(|i| vec![(false, i), (false, i + 1), (true, i + 1), (true, i)]).collect()
+    } else if nb == 2 * na {
+        assert!(na.is_multiple_of(2), "a ring changing corners has an even number");
+        (0..na / 2)
+            .flat_map(|u| {
+                let (a, c) = (2 * u, 4 * u);
+                [
+                    vec![(false, a), (false, a + 1), (true, c + 1), (true, c)],
+                    vec![(false, a + 1), (true, c + 3), (true, c + 2), (true, c + 1)],
+                    vec![(false, a + 1), (false, a + 2), (true, c + 4), (true, c + 3)],
+                ]
+            })
+            .collect()
+    } else {
+        assert_eq!(na, 2 * nb, "neighbouring rings differ by at most twice");
+        assert!(nb.is_multiple_of(2), "a ring changing corners has an even number");
+        (0..nb / 2)
+            .flat_map(|u| {
+                let (f, g) = (4 * u, 2 * u);
+                [
+                    vec![(false, f), (false, f + 1), (true, g + 1), (true, g)],
+                    vec![(false, f + 1), (false, f + 2), (false, f + 3), (true, g + 1)],
+                    vec![(false, f + 3), (false, f + 4), (true, g + 2), (true, g + 1)],
+                ]
+            })
+            .collect()
+    }
 }
 
 /// A thin part's rings: its sections, a ring at each spine point and
@@ -478,6 +583,105 @@ fn pchip_slope(s: &[crate::file::Section], k: usize, c: usize) -> f64 {
     (w1 + w2) / (w1 / d0 + w2 / d1)
 }
 
+/// Exponent of the rounded square a section of squareness `s` follows:
+/// 2 is an oval.
+fn square_power(s: f64) -> f64 {
+    2.0 + 6.0 * s
+}
+
+/// Wraps an angle into -π to π.
+pub(crate) fn wrap_angle(a: f64) -> f64 {
+    (a + PI).rem_euclid(2.0 * PI) - PI
+}
+
+/// A section profile's point at corner angle `theta`, in half-widths: the
+/// unit circle for a plain oval. `up` is the spine's up sign, which turns
+/// the file's angles (90 up or forward) into the ring's.
+pub fn profile_point(p: &crate::file::Profile, up: f64, theta: f64) -> DVec2 {
+    let (s, c) = theta.sin_cos();
+    let mut q = if p.square > 0.0 {
+        let e = 2.0 / square_power(p.square);
+        DVec2::new(c.signum() * c.abs().powf(e), s.signum() * s.abs().powf(e))
+    } else {
+        DVec2::new(c, s)
+    };
+    for &(a, amount) in &p.flats {
+        if amount <= 0.0 {
+            continue;
+        }
+        let d = DVec2::new(a.cos(), up * a.sin());
+        let over = q.dot(d) - (1.0 - amount);
+        if over > 0.0 {
+            q -= d * over;
+        }
+    }
+    if p.pinches.iter().any(|p| p.1 > 0.0) {
+        let psi = q.y.atan2(q.x);
+        let mut keep = 1.0;
+        for &(a, depth, width) in &p.pinches {
+            if depth <= 0.0 {
+                continue;
+            }
+            let at = (up * a.sin()).atan2(a.cos());
+            let x = wrap_angle(psi - at) / width;
+            if x.abs() < 1.0 {
+                keep -= depth * (0.5 * PI * x).cos().powi(2);
+            }
+        }
+        q *= keep.max(0.2);
+    }
+    q
+}
+
+/// Whether every section of `part` is a plain oval or rectangle.
+pub fn plain(part: &Part) -> bool {
+    part.sections.iter().all(|s| s.profile.is_plain())
+}
+
+/// A sweep's ring at `t`, corner angle `theta`, in half-widths: its
+/// sections' profiles blended in step along it.
+pub fn ring_unit(part: &Part, up: f64, t: f64, theta: f64) -> DVec2 {
+    let s = &part.sections;
+    let k = s.windows(2).position(|w| t <= w[1].t).unwrap_or(s.len() - 2);
+    let (a, b) = (&s[k], &s[k + 1]);
+    let pa = profile_point(&a.profile, up, theta);
+    if a.profile == b.profile {
+        return pa;
+    }
+    let u = ((t - a.t) / (b.t - a.t)).clamp(0.0, 1.0);
+    pa.lerp(profile_point(&b.profile, up, theta), u)
+}
+
+/// The corner angle whose ring point at `t` lies in direction `psi` (in
+/// half-widths, as [`ring_unit`] gives points), and that point's distance
+/// from the centre.
+pub fn ring_angle(part: &Part, up: f64, t: f64, psi: f64) -> (f64, f64) {
+    let polar = |th: f64| {
+        let q = ring_unit(part, up, t, th);
+        (q.y.atan2(q.x), q.length())
+    };
+    let (mut lo, mut hi) = (psi - 0.5 * PI, psi + 0.5 * PI);
+    for _ in 0..48 {
+        let mid = 0.5 * (lo + hi);
+        if wrap_angle(polar(mid).0 - psi) < 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let th = 0.5 * (lo + hi);
+    (th, polar(th).1)
+}
+
+/// A shaped sweep's ring at `t` in the direction `psi` (in half-widths):
+/// corners are spaced evenly by direction, so a corner keeps its direction
+/// from ring to ring however the sections' profiles change, and a squared
+/// or flattened side gets as many corners as a round one.
+pub fn ring_point(part: &Part, up: f64, t: f64, psi: f64) -> DVec2 {
+    let (th, _) = ring_angle(part, up, t, psi);
+    ring_unit(part, up, t, th)
+}
+
 /// Builds the cage of a `sweep` part.
 ///
 /// Section `t` runs from 0 at the start of the spine to 1 at its end, by
@@ -489,48 +693,60 @@ pub fn sweep(part: &Part) -> Cage {
     let total = spine.total();
     let poly = part.sections[0].poly;
     let sides = poly.sides();
-    let n = sides as u32;
+    let shaped = !plain(part);
     let ts = ring_ts(part, spine.distances());
     let rings = ts.len();
+    let ns = ring_sides(part, &ts);
+    let base: Vec<u32> = ns.iter().scan(0u32, |acc, &k| {
+        let b = *acc;
+        *acc += k as u32;
+        Some(b)
+    }).collect();
 
-    let mut positions = Vec::with_capacity(rings * sides);
-    let mut spine_s = Vec::with_capacity(rings * sides);
-    for &t in &ts {
+    let mut positions = Vec::with_capacity(ns.iter().sum());
+    let mut spine_s = Vec::with_capacity(positions.capacity());
+    for (r, &t) in ts.iter().enumerate() {
         let f = spine.frame(t);
         let scale = scale_at(part, t);
-        for i in 0..sides {
-            let c = poly.corner(i);
+        let k = ns[r];
+        let ring_poly = if k == sides { poly } else { crate::file::Poly::Oval(k) };
+        let fit = zone_scale(sides, k);
+        for i in 0..k {
+            let c = if shaped {
+                ring_point(part, spine.up_sign(), t, 2.0 * PI * i as f64 / k as f64)
+            } else {
+                ring_poly.corner(i)
+            } * fit;
             positions.push(f.centre + f.across * (c.x * scale[0]) + f.depth * (c.y * scale[1]));
             spine_s.push(t * total);
         }
     }
 
-    let mut faces = Vec::with_capacity((rings - 1) * sides + 2);
-    let mut corner_uvs = Vec::with_capacity((rings - 1) * sides * 4 + 2 * sides);
+    let mut faces = Vec::with_capacity(positions.len() + 2);
+    let mut corner_uvs = Vec::with_capacity(positions.len() * 4 + 2 * sides);
     for r in 0..rings - 1 {
         let (v0, v1) = (uv::side_v(ts[r]), uv::side_v(ts[r + 1]));
-        let r = r as u32;
-        for i in 0..n {
-            let j = (i + 1) % n;
-            faces.push(vec![r * n + i, r * n + j, (r + 1) * n + j, (r + 1) * n + i]);
-            // U is not wrapped, so the last column meets the first at a seam.
-            let (u0, u1) = (i as f64 / sides as f64, (i + 1) as f64 / sides as f64);
-            corner_uvs.extend([
-                DVec2::new(u0, v0),
-                DVec2::new(u1, v0),
-                DVec2::new(u1, v1),
-                DVec2::new(u0, v1),
-            ]);
+        // U is not wrapped, so the last column meets the first at a seam.
+        for face in ring_faces(ns[r], ns[r + 1]) {
+            let mut f = Vec::with_capacity(face.len());
+            for (next, c) in face {
+                let (rr, v) = if next { (r + 1, v1) } else { (r, v0) };
+                f.push(base[rr] + (c % ns[rr]) as u32);
+                corner_uvs.push(DVec2::new(c as f64 / ns[rr] as f64, v));
+            }
+            faces.push(f);
         }
     }
-    let disc = |centre: DVec2, i: u32| {
-        let angle = 2.0 * PI * i as f64 / sides as f64;
+    let n0 = ns[0] as u32;
+    let disc = |centre: DVec2, i: u32, k: u32| {
+        let angle = 2.0 * PI * i as f64 / k as f64;
         centre + uv::CAP_RADIUS * DVec2::new(angle.cos(), angle.sin())
     };
     // Start cap faces back down the spine; the end is closed forward.
-    faces.push((0..n).rev().collect());
-    corner_uvs.extend((0..n).rev().map(|i| disc(uv::CAP_START, i)));
-    let last = (rings as u32 - 1) * n;
+    faces.push((0..n0).rev().collect());
+    corner_uvs.extend((0..n0).rev().map(|i| disc(uv::CAP_START, i, n0)));
+    let n = ns[rings - 1] as u32;
+    let last = base[rings - 1];
     let hand = vec![NO_SHARE; positions.len()];
     let face_material = vec![None; faces.len()];
     let mut b = Builder {
@@ -557,13 +773,14 @@ pub fn sweep(part: &Part) -> Cage {
     let mut creases = end_creases;
     for section in part.sections.iter().filter(|s| s.crease > 0.0) {
         if let Some(r) = ts.iter().position(|t| (t - section.t).abs() < 2e-9) {
-            let r = r as u32;
-            creases.extend((0..n).map(|i| (r * n + i, r * n + (i + 1) % n, section.crease)));
+            let (b0, k) = (base[r], ns[r] as u32);
+            creases.extend((0..k).map(|i| (b0 + i, b0 + (i + 1) % k, section.crease)));
         }
     }
     if part.corner_crease > 0.0 && poly.has_corners() {
-        for r in 0..rings as u32 - 1 {
-            creases.extend((0..n).map(|i| (r * n + i, (r + 1) * n + i, part.corner_crease)));
+        for r in 0..rings - 1 {
+            let k = ns[r] as u32;
+            creases.extend((0..k).map(|i| (base[r] + i, base[r + 1] + i, part.corner_crease)));
         }
     }
 
@@ -727,11 +944,35 @@ pub fn sheet(sheet: &Sheet, host: &Part) -> Cage {
 }
 
 /// A point on an oval sweep's cage surface: `t` along its spine and `phi`
-/// round its rings in the corners' terms (corner `i` of `n` at `2πi / n`).
+/// round its rings in the corners' terms (corner `i` of `n` at `2πi / n`):
+/// the direction in half-widths, on a shaped sweep as on a plain one.
 pub fn surface_at(part: &Part, spine: &Spine, t: f64, phi: f64) -> DVec3 {
     let f = spine.frame(t);
     let [sx, sy] = scale_at(part, t);
+    if !plain(part) {
+        let q = ring_point(part, spine.up_sign(), t, phi);
+        return f.centre + f.across * (q.x * sx) + f.depth * (q.y * sy);
+    }
     f.centre + f.across * (phi.cos() * sx) + f.depth * (phi.sin() * sy)
+}
+
+/// Where `q` lies against an oval sweep's cage: the spine position
+/// nearest it (kept between the first and last section), how far out it
+/// is (1 on the cage's surface, less inside) and its corner angle.
+pub fn locate(part: &Part, spine: &Spine, q: DVec3) -> (f64, f64, f64) {
+    let first = part.sections[0].t;
+    let last = part.sections[part.sections.len() - 1].t;
+    let t = spine.nearest(q).clamp(first, last);
+    let f = spine.frame(t);
+    let [sx, sy] = scale_at(part, t);
+    let o = q - f.centre;
+    let (x, y) = (o.dot(f.across) / sx, o.dot(f.depth) / sy);
+    let psi = y.atan2(x);
+    if plain(part) {
+        return (t, (x * x + y * y).sqrt(), psi);
+    }
+    let (_, r) = ring_angle(part, spine.up_sign(), t, psi);
+    (t, (x * x + y * y).sqrt() / r.max(1e-9), psi)
 }
 
 /// The corner angle `phi` (see [`surface_at`]) at `t` of the direction
@@ -824,6 +1065,7 @@ pub fn ball_with(centre: DVec3, axis: DVec3, r: f64, sides: usize) -> (Vec<DVec3
             poly: crate::file::Poly::Oval(sides),
             scale: [rc * size, rc * size],
             crease: 0.0,
+            profile: Default::default(),
         })
         .collect();
     (vec![centre - a, centre + a], sections)
@@ -1011,6 +1253,7 @@ mod tests {
             poly: Poly::Oval(8),
             scale: [r, r],
             crease: 0.0,
+            profile: Default::default(),
         };
         Part {
             id: "p".into(),
@@ -1035,6 +1278,7 @@ mod tests {
             strap: None,
             cloth: None,
             plume: None,
+            zones: Vec::new(),
         }
     }
 
@@ -1136,6 +1380,7 @@ mod tests {
             poly: Poly::Rect,
             scale: [0.2, 0.1],
             crease: 2.0,
+            profile: Default::default(),
         };
         Part {
             id: "box".into(),
@@ -1160,6 +1405,7 @@ mod tests {
             strap: None,
             cloth: None,
             plume: None,
+            zones: Vec::new(),
         }
     }
 
@@ -1178,6 +1424,81 @@ mod tests {
         assert_eq!(cage.corner_uvs.len(), cage.faces.iter().map(Vec::len).sum::<usize>());
         assert_eq!(cage.spine_s.len(), cage.positions.len());
         signed_volume(&cage.positions, &cage.faces)
+    }
+
+    #[test]
+    fn shaped_ring_corners_keep_their_direction() {
+        let src = r##"
+[meta]
+name = "box"
+target_height_m = 1.0
+
+[[skeleton.joints]]
+id = "a"
+parent = "root"
+pos = [0, 0, 0]
+
+[[skeleton.joints]]
+id = "b"
+parent = "a"
+pos = [0, 1, 0]
+
+[[parts]]
+id = "body"
+kind = "sweep"
+joints = ["a", "b"]
+bind = "rigid"
+material = "m"
+sections = [
+  { t = 0.0, poly = "oval", scale = [0.2, 0.2], square = 0.6, flat = [[270, 0.3]], pinch = [[90, 0.2, 40]] },
+  { t = 1.0, poly = "oval", scale = [0.2, 0.2] },
+]
+
+[materials.m]
+base = "#808080"
+"##;
+        let (ch, _) = crate::file::parse(src).unwrap();
+        let part = &ch.parts[0];
+        // Corner i points the same way on a squared, flattened, pinched ring
+        // as on a round one, so rings of different shapes line up. (Near a
+        // squared ring's axes its direction moves fast with the corner
+        // angle, so it is found to a hundred-thousandth of a radian there.)
+        for t in [0.0, 0.3, 1.0] {
+            for i in 0..24 {
+                let psi = wrap_angle(2.0 * PI * i as f64 / 24.0);
+                let q = ring_point(part, 1.0, t, psi);
+                assert!(wrap_angle(q.y.atan2(q.x) - psi).abs() < 1e-4, "{t} {i}: {} {psi}", q.y.atan2(q.x));
+            }
+        }
+        // The square pushes the diagonals out; the flat brings the back in.
+        let diagonal = ring_point(part, 1.0, 0.0, 0.25 * PI).length();
+        assert!(diagonal > 1.05, "{diagonal}");
+        assert!(ring_point(part, 1.0, 0.0, 1.5 * PI).length() <= 0.7 + 1e-9);
+    }
+
+    #[test]
+    fn rings_doubling_their_corners_stay_quads_and_close() {
+        for (na, nb) in [(8, 16), (16, 8), (12, 12)] {
+            let faces = ring_faces(na, nb);
+            assert!(faces.iter().all(|f| f.len() == 4), "{na} {nb}");
+            // Each edge of either ring is in exactly one face.
+            for (next, n) in [(false, na), (true, nb)] {
+                for i in 0..n {
+                    let (a, b) = ((next, i), (next, i + 1));
+                    let uses = faces
+                        .iter()
+                        .filter(|f| (0..f.len()).any(|j| {
+                            let (p, q) = (f[j], f[(j + 1) % f.len()]);
+                            (p == a && q == b) || (p == b && q == a)
+                        }))
+                        .count();
+                    assert_eq!(uses, 1, "{na} {nb} ring {next} edge {i}");
+                }
+            }
+        }
+        // Smoothing draws a finer ring in less, so it is built smaller to
+        // end the size of its neighbours.
+        assert!(zone_scale(8, 16) < 1.0 && zone_scale(8, 8) == 1.0);
     }
 
     #[test]

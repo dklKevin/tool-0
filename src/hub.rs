@@ -19,10 +19,10 @@
 //! opening on the host's surface, from which a lining runs in to a rounded
 //! bottom.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::f64::consts::PI;
 
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 
 use crate::diag::Diagnostic;
 use crate::file::{BindMode, JoinAt, Joint, Part, Socket};
@@ -100,6 +100,8 @@ pub struct Port {
     /// A hole's first host corner and how many columns it spans.
     pub column: usize,
     pub columns: usize,
+    /// Corners round the host's rings where the port is.
+    pub sides: usize,
     /// Spine position of a joined sweep's first ring.
     pub start_t: f64,
 }
@@ -127,10 +129,10 @@ struct Body<'a> {
     part: &'a Part,
     spine: Spine,
     sides: usize,
-    /// The smooth surface's size against the cage's, round a ring.
-    shrink: f64,
     first: f64,
     last: f64,
+    /// Whether any section is squared, flattened or pinched.
+    shaped: bool,
 }
 
 impl<'a> Body<'a> {
@@ -140,9 +142,9 @@ impl<'a> Body<'a> {
             part,
             spine: Spine::new(&part.spine),
             sides,
-            shrink: (2.0 + (2.0 * PI / sides as f64).cos()) / 3.0,
             first: part.sections[0].t,
             last: part.sections[part.sections.len() - 1].t,
+            shaped: !geometry::plain(part),
         }
     }
 
@@ -150,23 +152,37 @@ impl<'a> Body<'a> {
     /// cage's ring, less inside), and its angle round the ring in the
     /// corners' terms (corner `i` is at `2πi / sides`).
     fn locate(&self, q: DVec3) -> (f64, f64, f64) {
-        let t = self.spine.nearest(q).clamp(self.first, self.last);
-        let f = self.spine.frame(t);
-        let [sx, sy] = scale_at(self.part, t);
-        let o = q - f.centre;
-        let (x, y) = (o.dot(f.across) / sx, o.dot(f.depth) / sy);
-        (t, (x * x + y * y).sqrt(), y.atan2(x))
+        geometry::locate(self.part, &self.spine, q)
     }
 
     fn inside(&self, q: DVec3) -> bool {
-        self.locate(q).1 < self.shrink
+        let (t, r, _) = self.locate(q);
+        let n = self.sides_at(t);
+        r < (2.0 + (2.0 * PI / n as f64).cos()) / 3.0
+    }
+
+    /// Corners round the ring at `t`: more in a zone that builds it finer.
+    fn sides_at(&self, t: f64) -> usize {
+        let d = geometry::zone_detail(self.part, t);
+        self.sides << (d.log2().round().clamp(0.0, 2.0) as u32)
     }
 
     /// Cage corner `i` of the ring at `t`.
     fn corner(&self, t: f64, i: usize) -> DVec3 {
+        self.corner_of(t, i, self.sides_at(t))
+    }
+
+    /// Cage corner `i` of a ring of `n` corners at `t`.
+    fn corner_of(&self, t: f64, i: usize, n: usize) -> DVec3 {
         let f = self.spine.frame(t);
         let [sx, sy] = scale_at(self.part, t);
-        let c = self.part.sections[0].poly.corner(i % self.sides);
+        let c = if self.shaped {
+            geometry::ring_point(self.part, self.spine.up_sign(), t, 2.0 * PI * (i % n) as f64 / n as f64)
+        } else if n == self.sides {
+            self.part.sections[0].poly.corner(i % n)
+        } else {
+            crate::file::Poly::Oval(n).corner(i % n)
+        } * geometry::zone_scale(self.sides, n);
         f.centre + f.across * (c.x * sx) + f.depth * (c.y * sy)
     }
 
@@ -254,7 +270,6 @@ pub fn plan(
     let h = &parts[host];
     let body = Body::new(h);
     let total = body.spine.total();
-    let n = body.sides;
     let host_id = &h.id;
     let mut errs = Vec::new();
     let mut ports: Vec<Port> = Vec::new();
@@ -265,7 +280,7 @@ pub fn plan(
         bones: port.bones.iter().map(|&j| mirror_of[j]).collect(),
         spine: port.spine.iter().map(|v| DVec3::new(-v.x, v.y, v.z)).collect(),
         column: if port.holed() {
-            (n as i64 / 2 - port.column as i64 - port.columns as i64).rem_euclid(n as i64) as usize
+            (port.sides as i64 / 2 - port.column as i64 - port.columns as i64).rem_euclid(port.sides as i64) as usize
         } else {
             0
         },
@@ -390,6 +405,7 @@ pub fn plan(
                 rows: 0,
                 column: 0,
                 columns: 0,
+                sides: body.sides_at(te),
                 start_t,
             };
             push(&mut ports, port, part.mirror);
@@ -413,6 +429,7 @@ pub fn plan(
         let half = k / 2;
         let columns = half.div_ceil(2);
         let rows = half - columns;
+        let n = body.sides_at(tp);
         let step = 2.0 * PI / n as f64;
         let first = if columns % 2 == 0 {
             (angle / step).round() as i64 - (columns / 2) as i64
@@ -493,6 +510,7 @@ pub fn plan(
             rows,
             column,
             columns,
+            sides: n,
             start_t,
         };
         push(&mut ports, port, part.mirror);
@@ -504,6 +522,7 @@ pub fn plan(
         let [sx, sy] = scale_at(h, s.t);
         let speed = (sx * sx * phi.sin().powi(2) + sy * sy * phi.cos().powi(2)).sqrt();
         let reach = s.half[0] * (1.0 + SOCKET_MARGIN) / speed;
+        let n = body.sides_at(s.t);
         let step = 2.0 * PI / n as f64;
         let lo_i = ((phi - reach) / step).floor() as i64;
         let hi_i = ((phi + reach) / step).ceil() as i64;
@@ -552,6 +571,7 @@ pub fn plan(
             rows,
             column,
             columns,
+            sides: n,
             start_t: 0.0,
         };
         push(&mut ports, port, s.mirror);
@@ -641,6 +661,7 @@ pub fn plan(
             let aligned = on_grid(q.lo, p) && on_grid(q.hi, p);
             let share_rings = p.lo < q.hi + 1e-9 && q.lo < p.hi + 1e-9;
             let shared = {
+                let n = p.sides;
                 let ends = |c: usize, w: usize| (0..=w).map(move |j| (c + j) % n);
                 ends(p.column, p.columns).filter(|c| ends(q.column, q.columns).any(|d| d == *c)).count()
             };
@@ -722,6 +743,31 @@ pub fn plan(
                 .expect("each hole's first row is a host ring"),
         };
     }
+    // Every ring a hole spans, or a hip's end ring, has the corners the
+    // port was planned for: a zone's edge may not cut through a hole.
+    let ns = geometry::ring_sides(h, &ring_ts);
+    for p in ports.iter().filter(|p| !p.mirrored) {
+        if (p.row0..=p.row0 + p.rows).all(|r| ns[r] == p.sides) {
+            continue;
+        }
+        let what = match p.kind {
+            PortKind::Socket { socket, .. } => sockets[socket].path.clone(),
+            _ => format!("`{}`", parts[p.part].id),
+        };
+        errs.push(Diagnostic::new(
+            "bad_value",
+            format!("{}.zones", paths[host]),
+            format!(
+                "a zone of `{host_id}` starts or ends across where {what} meets it, t = {} to {}",
+                round3(p.lo),
+                round3(p.hi)
+            ),
+            format!("move the zone's edge outside t = {} to {}, so the hole lies wholly in or out of it", round3(p.lo), round3(p.hi)),
+        ));
+    }
+    if !errs.is_empty() {
+        return Err(errs);
+    }
     Ok(Plan { host, ring_ts, ports })
 }
 
@@ -773,9 +819,9 @@ fn snap_rows(ports: &mut [Port]) {
 
 /// The rim of a side hole: host vertex indices, running the way the removed
 /// faces ran round it (counter-clockwise seen from outside).
-fn rim(port: &Port, sides: usize) -> Vec<u32> {
-    let n = sides as u32;
-    let v = |r: usize, j: usize| r as u32 * n + ((port.column + j) % sides) as u32;
+fn rim(port: &Port, base: &[u32]) -> Vec<u32> {
+    let sides = port.sides;
+    let v = |r: usize, j: usize| base[r] + ((port.column + j) % sides) as u32;
     let (r0, rb, a) = (port.row0, port.row0 + port.rows, port.columns);
     let mut out: Vec<u32> = (0..=a).map(|j| v(r0, j)).collect();
     out.extend((r0 + 1..=rb).map(|r| v(r, a)));
@@ -787,9 +833,10 @@ fn rim(port: &Port, sides: usize) -> Vec<u32> {
 /// The rim of a hip leg: its half of the end ring, from the front or back
 /// corner round its side to the other, then the crotch back to the start,
 /// running the way the end cap it replaces ran. `crotch` runs front to back.
-fn hip_rim(port: &Port, sides: usize, crotch: &[u32]) -> Vec<u32> {
+fn hip_rim(port: &Port, base: &[u32], crotch: &[u32]) -> Vec<u32> {
     let PortKind::Hip { last, left } = port.kind else { unreachable!("not a hip") };
-    let base = (port.row0 * sides) as u32;
+    let sides = port.sides;
+    let base = base[port.row0];
     let v = |i: usize| base + i as u32;
     let (back, front) = (sides / 4, 3 * sides / 4);
     let front_to_back: Vec<u32> = crotch.to_vec();
@@ -820,13 +867,21 @@ fn hip_rim(port: &Port, sides: usize, crotch: &[u32]) -> Vec<u32> {
 }
 
 /// Turns ring corners to face a rim: corner `i` of a ring of `k` faces rim
-/// corner `i`, the same way round. `angles` are the rim corners' angles in
-/// the ring's plane; returns the angle of corner 0 and the step per corner.
-fn line_up(angles: &[f64]) -> (f64, f64) {
-    let k = angles.len();
-    let wrap = |a: f64| (a + PI).rem_euclid(2.0 * PI) - PI;
-    let turning: f64 = (0..k).map(|i| wrap(angles[(i + 1) % k] - angles[i])).sum();
-    let dir = if turning >= 0.0 { 1.0 } else { -1.0 };
+/// corner `i`, the same way round. `points` are the rim corners in the
+/// ring's plane, its centre at the origin; returns the angle of corner 0
+/// and the step per corner.
+///
+/// Which way round the rim runs is the sign of its area in that plane. A
+/// rim seen nearly edge-on (an arm hanging down beside the body leaves a
+/// hole whose plane is nearly the arm's own direction) flattens to a sliver
+/// through the centre: its corners' angles jump by nearly half a turn, so
+/// adding up the steps between them can come out the wrong way round, and
+/// the arm is built inside out. The area keeps its sign.
+fn line_up(points: &[DVec2]) -> (f64, f64) {
+    let k = points.len();
+    let angles: Vec<f64> = points.iter().map(|p| p.y.atan2(p.x)).collect();
+    let area: f64 = (0..k).map(|i| points[i].perp_dot(points[(i + 1) % k])).sum();
+    let dir = if area >= 0.0 { 1.0 } else { -1.0 };
     let step = dir * 2.0 * PI / k as f64;
     let (sin, cos) = (0..k).fold((0.0, 0.0), |(s, c), i| {
         let a = angles[i] - step * i as f64;
@@ -835,9 +890,38 @@ fn line_up(angles: &[f64]) -> (f64, f64) {
     (sin.atan2(cos), step)
 }
 
+/// Which way round a hole's rim runs, seen from outside the host: 1 if
+/// counter-clockwise about `outward` (the host's outward normal there),
+/// else -1. The rim lies on the host's surface, so this is never edge-on.
+fn rim_turn(rim: &[DVec3], outward: DVec3) -> f64 {
+    let k = rim.len();
+    let centre = rim.iter().sum::<DVec3>() / k as f64;
+    let area: DVec3 = (0..k).map(|i| (rim[i] - centre).cross(rim[(i + 1) % k] - centre)).sum();
+    if area.dot(outward) >= 0.0 { 1.0 } else { -1.0 }
+}
+
+/// Corner angle and step for rings whose corners run `turn` (1
+/// counter-clockwise, -1 clockwise, in the ring's plane) and line up with
+/// `points` as closely as they can.
+fn line_up_turning(points: &[DVec2], turn: f64) -> (f64, f64) {
+    let k = points.len();
+    let step = turn * 2.0 * PI / k as f64;
+    let (sin, cos) = points.iter().enumerate().fold((0.0, 0.0), |(s, c), (i, p)| {
+        let a = p.y.atan2(p.x) - step * i as f64;
+        (s + a.sin(), c + a.cos())
+    });
+    (sin.atan2(cos), step)
+}
+
 /// A joined sweep on its own: its first `k` vertices stand for the rim
-/// (`rim`, in order), then come its rings and end.
-fn branch(part: &Part, port: &Port, rim: &[DVec3]) -> Builder {
+/// (`rim`, in order), then come its rings and end. `outward` is the host's
+/// outward normal at a side hole: the sweep leaves the host that way, so
+/// its rings run round its spine as the rim runs round `outward`. An arm
+/// hanging down beside the body leaves a hole nearly edge-on to its own
+/// rings, and the rim's turn seen in their plane can come out either way;
+/// seen from outside the host it cannot. Without it (a hip), the rim's
+/// turn in the rings' plane decides.
+fn branch(part: &Part, port: &Port, rim: &[DVec3], outward: Option<DVec3>) -> Builder {
     let spine = Spine::new(&port.spine);
     let total = spine.total();
     let k = rim.len();
@@ -858,24 +942,29 @@ fn branch(part: &Part, port: &Port, rim: &[DVec3]) -> Builder {
     // Corner i of every ring faces rim corner i: same way round, and turned
     // to line up with the rim as closely as it can.
     let f0 = spine.frame(port.start_t);
-    let phi: Vec<f64> = rim
+    let flat: Vec<DVec2> = rim
         .iter()
         .map(|p| {
             let o = *p - f0.centre;
-            (o.dot(f0.depth) / sy0).atan2(o.dot(f0.across) / sx0)
+            DVec2::new(o.dot(f0.across) / sx0, o.dot(f0.depth) / sy0)
         })
         .collect();
-    let (offset, step) = line_up(&phi);
+    let (offset, step) = match outward {
+        Some(n) => line_up_turning(&flat, rim_turn(rim, n)),
+        None => line_up(&flat),
+    };
 
     let mut prev: Vec<u32> = (0..k as u32).collect();
     let mut v_prev = uv::SIDE_V0;
+    let shaped = !geometry::plain(part);
     for &t in &ts {
         let f = spine.frame(t);
         let [sx, sy] = scale_at(part, t);
         let ring: Vec<u32> = (0..k)
             .map(|i| {
                 let a = offset + step * i as f64;
-                b.vertex(f.centre + f.across * (a.cos() * sx) + f.depth * (a.sin() * sy), t * total)
+                let c = if shaped { geometry::ring_point(part, spine.up_sign(), t, a) } else { DVec2::new(a.cos(), a.sin()) };
+                b.vertex(f.centre + f.across * (c.x * sx) + f.depth * (c.y * sy), t * total)
             })
             .collect();
         let v = uv::side_v(t);
@@ -907,20 +996,25 @@ fn cup(host: &Part, spine: &Spine, socket: &Socket, t: f64, phi: f64, rim: &[DVe
     let centre = geometry::surface_at(host, spine, t, phi);
     let normal = geometry::surface_normal(host, spine, t, phi);
     let [sx, sy] = scale_at(host, t);
-    let speed = (sx * sx * phi.sin().powi(2) + sy * sy * phi.cos().powi(2)).sqrt();
+    let speed = if geometry::plain(host) {
+        (sx * sx * phi.sin().powi(2) + sy * sy * phi.cos().powi(2)).sqrt()
+    } else {
+        let h = 1e-4;
+        geometry::surface_at(host, spine, t, phi + h).distance(geometry::surface_at(host, spine, t, phi - h)) / (2.0 * h)
+    };
     let (a_phi, a_t) = (socket.half[0] / speed, socket.half[1] / total);
     // Axes in the surface at the centre: round the host, then along it.
     let h = 1e-4;
     let round = (geometry::surface_at(host, spine, t, phi + h) - geometry::surface_at(host, spine, t, phi - h)).normalize();
     let along = normal.cross(round);
-    let angles: Vec<f64> = rim
+    let flat: Vec<DVec2> = rim
         .iter()
         .map(|p| {
             let o = *p - centre;
-            (o.dot(along) / socket.half[1]).atan2(o.dot(round) / socket.half[0])
+            DVec2::new(o.dot(round) / socket.half[0], o.dot(along) / socket.half[1])
         })
         .collect();
-    let (offset, step) = line_up(&angles);
+    let (offset, step) = line_up(&flat);
     // Round the host is +phi; along it is +t when `along` points up the spine.
     let t_sign = if along.dot(spine.frame(t).tangent) >= 0.0 { 1.0 } else { -1.0 };
     // A point on the host's surface at corner `i`'s direction, `fx` and
@@ -1076,61 +1170,68 @@ pub fn build(plan: &Plan, parts: &[Part], sockets: &[Socket]) -> Cage {
     let h = &parts[plan.host];
     let body = Body::new(h);
     let total = body.spine.total();
-    let sides = body.sides;
-    let n = sides as u32;
     let ts = &plan.ring_ts;
     let rings = ts.len();
+    let ns = geometry::ring_sides(h, ts);
+    let base: Vec<u32> = ns
+        .iter()
+        .scan(0u32, |acc, &k| {
+            let b = *acc;
+            *acc += k as u32;
+            Some(b)
+        })
+        .collect();
     let hip_at = |last: bool| plan.ports.iter().find(|p| matches!(p.kind, PortKind::Hip { last: l, .. } if l == last));
 
     let mut b = Builder::default();
-    for &t in ts {
-        for i in 0..sides {
-            b.vertex(body.corner(t, i), t * total);
+    for (r, &t) in ts.iter().enumerate() {
+        for i in 0..ns[r] {
+            b.vertex(body.corner_of(t, i, ns[r]), t * total);
         }
     }
-    let mut removed = vec![false; (rings - 1) * sides];
+    // Holes lie where neighbouring rings have the same corners, so a
+    // removed face is the quad from corner `i` of ring `r`.
+    let mut removed: HashSet<(usize, usize)> = HashSet::new();
     for p in plan.ports.iter().filter(|p| p.holed()) {
-        for r in p.row0..p.row0 + p.rows {
+        for (r, &n) in ns.iter().enumerate().skip(p.row0).take(p.rows) {
             for j in 0..p.columns {
-                removed[r * sides + (p.column + j) % sides] = true;
+                removed.insert((r, (p.column + j) % n));
             }
         }
     }
     for r in 0..rings - 1 {
         let (v0, v1) = (uv::side_v(ts[r]), uv::side_v(ts[r + 1]));
-        for i in 0..sides {
-            if removed[r * sides + i] {
+        for face in geometry::ring_faces(ns[r], ns[r + 1]) {
+            if ns[r] == ns[r + 1] && removed.contains(&(r, face[0].1)) {
                 continue;
             }
-            let (r32, i32, j32) = (r as u32, i as u32, ((i + 1) % sides) as u32);
-            let (u0, u1) = (i as f64 / sides as f64, (i + 1) as f64 / sides as f64);
-            b.face(
-                vec![r32 * n + i32, r32 * n + j32, (r32 + 1) * n + j32, (r32 + 1) * n + i32],
-                [
-                    glam::DVec2::new(u0, v0),
-                    glam::DVec2::new(u1, v0),
-                    glam::DVec2::new(u1, v1),
-                    glam::DVec2::new(u0, v1),
-                ],
-            );
+            let mut verts = Vec::with_capacity(face.len());
+            let mut uvs = Vec::with_capacity(face.len());
+            for (next, c) in face {
+                let (rr, v) = if next { (r + 1, v1) } else { (r, v0) };
+                verts.push(base[rr] + (c % ns[rr]) as u32);
+                uvs.push(glam::DVec2::new(c as f64 / ns[rr] as f64, v));
+            }
+            b.face(verts, uvs);
         }
     }
     if hip_at(false).is_none() {
+        let n = ns[0] as u32;
         let disc = |i: u32| {
-            let angle = 2.0 * PI * i as f64 / sides as f64;
+            let angle = 2.0 * PI * i as f64 / n as f64;
             uv::CAP_START + uv::CAP_RADIUS * glam::DVec2::new(angle.cos(), angle.sin())
         };
         b.face((0..n).rev().collect(), (0..n).rev().map(disc));
     }
     if hip_at(true).is_none() {
-        let last = (rings as u32 - 1) * n;
+        let (last, n) = (base[rings - 1], ns[rings - 1] as u32);
         let ring: Vec<u32> = (last..last + n).collect();
         crate::ends::close(&mut b, &ring, h.end, &body.spine, ts[rings - 1], geometry::scale_at(h, ts[rings - 1]));
     }
     for s in h.sections.iter().filter(|s| s.crease > 0.0) {
         if let Some(r) = ts.iter().position(|t| (t - s.t).abs() < 2e-9) {
-            let r = r as u32;
-            b.creases.extend((0..n).map(|i| (r * n + i, r * n + (i + 1) % n, s.crease)));
+            let (b0, n) = (base[r], ns[r] as u32);
+            b.creases.extend((0..n).map(|i| (b0 + i, b0 + (i + 1) % n, s.crease)));
         }
     }
 
@@ -1140,13 +1241,14 @@ pub fn build(plan: &Plan, parts: &[Part], sockets: &[Socket]) -> Cage {
     for last in [false, true] {
         let Some(p) = hip_at(last) else { continue };
         let legs = parts[p.part].sections[0].poly.sides();
+        let sides = p.sides;
         let count = legs - sides / 2 - 1;
         let te = if last { body.last } else { body.first };
         let f = body.spine.frame(te);
         let out = if last { f.tangent } else { -f.tangent };
         let [_, sy] = scale_at(h, te);
-        let base = p.row0 * sides;
-        let (back, front) = (b.positions[base + sides / 4], b.positions[base + 3 * sides / 4]);
+        let at = base[p.row0] as usize;
+        let (back, front) = (b.positions[at + sides / 4], b.positions[at + 3 * sides / 4]);
         let ids = (1..=count)
             .map(|j| {
                 let u = j as f64 / (count + 1) as f64;
@@ -1166,8 +1268,8 @@ pub fn build(plan: &Plan, parts: &[Part], sockets: &[Socket]) -> Cage {
         .ports
         .iter()
         .map(|p| match p.kind {
-            PortKind::Hip { last, .. } => hip_rim(p, sides, &crotch[&last]),
-            _ => rim(p, sides),
+            PortKind::Hip { last, .. } => hip_rim(p, &base, &crotch[&last]),
+            _ => rim(p, &base),
         })
         .collect();
     for (port, ids) in plan.ports.iter().zip(&rims) {
@@ -1200,7 +1302,13 @@ pub fn build(plan: &Plan, parts: &[Part], sockets: &[Socket]) -> Cage {
             let rim_pos: Vec<DVec3> = rim_ids.iter().map(|&v| b.positions[v as usize]).collect();
             let piece = match port.kind {
                 PortKind::Socket { socket, t, phi } => cup(h, &body.spine, &sockets[socket], t, phi, &rim_pos),
-                _ => branch(&parts[port.part], port, &rim_pos),
+                PortKind::Side => {
+                    let centre = rim_pos.iter().sum::<DVec3>() / rim_pos.len() as f64;
+                    let (t, _, phi) = body.locate(centre);
+                    let outward = geometry::surface_normal(h, &body.spine, t, phi);
+                    branch(&parts[port.part], port, &rim_pos, Some(outward))
+                }
+                PortKind::Hip { .. } => branch(&parts[port.part], port, &rim_pos, None),
             };
             pieces.insert(port.source, (piece, rim_pos));
         }
@@ -1287,6 +1395,51 @@ mod tests {
     use crate::fixtures::BUG;
     use crate::geometry::signed_volume;
     use crate::mesh::HalfEdgeMesh;
+
+    #[test]
+    fn a_side_hole_turns_by_the_outward_side_however_its_sweep_leaves() {
+        // A square hole on a +X side, counter-clockwise seen from outside
+        // (from +Y towards +Z).
+        let rim = [
+            DVec3::new(1.0, -0.1, -0.1),
+            DVec3::new(1.0, 0.1, -0.1),
+            DVec3::new(1.0, 0.1, 0.1),
+            DVec3::new(1.0, -0.1, 0.1),
+        ];
+        assert_eq!(rim_turn(&rim, DVec3::X), 1.0);
+        let back: Vec<DVec3> = rim.iter().rev().copied().collect();
+        assert_eq!(rim_turn(&back, DVec3::X), -1.0);
+        // Seen in a plane edge-on to the hole the rim is a sliver, but the
+        // turn asked for is the one used.
+        let sliver = [DVec2::new(0.0, -1.0), DVec2::new(0.01, 0.0), DVec2::new(0.0, 1.0), DVec2::new(-0.01, 0.0)];
+        assert!(line_up_turning(&sliver, 1.0).1 > 0.0);
+        assert!(line_up_turning(&sliver, -1.0).1 < 0.0);
+    }
+
+    #[test]
+    fn a_rim_seen_edge_on_still_runs_the_right_way_round() {
+        // A rim beside the ring's centre, not round it, as an arm hanging
+        // down sees the hole it leaves: summing the steps between its
+        // corners' angles gives no turn at all, so it cannot tell the way
+        // round. Its area can.
+        let rim = |dir: f64| -> Vec<DVec2> {
+            (0..12)
+                .map(|i| {
+                    let a = dir * 2.0 * PI * f64::from(i) / 12.0;
+                    DVec2::new(3.0 + a.cos(), 0.05 * a.sin())
+                })
+                .collect()
+        };
+        let wrap = |a: f64| (a + PI).rem_euclid(2.0 * PI) - PI;
+        let angles: Vec<f64> = rim(1.0).iter().map(|p| p.y.atan2(p.x)).collect();
+        let turning: f64 = (0..12).map(|i| wrap(angles[(i + 1) % 12] - angles[i])).sum();
+        assert!(turning.abs() < 1e-9, "{turning}");
+        assert!(line_up(&rim(1.0)).1 > 0.0);
+        assert!(line_up(&rim(-1.0)).1 < 0.0);
+        // Round the centre, both agree.
+        let round: Vec<DVec2> = (0..8).map(|i| DVec2::from_angle(-0.3 * f64::from(i))).collect();
+        assert!(line_up(&round).1 < 0.0);
+    }
 
     fn bug_plan(src: &str) -> (crate::file::Character, Plan) {
         let (ch, _) = parse(src).unwrap();

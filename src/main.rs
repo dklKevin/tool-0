@@ -10,6 +10,7 @@ use tool_0::toon::{Toon, V};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DESCRIPTION: &str = "Compiles a TOML character file into a rigged, skinned GLB";
 const COMPILE_USAGE: &str = "tool-0 compile <file.toml> [--out <file.glb>]";
+const PREVIEW_USAGE: &str = "tool-0 preview <file.toml> [--out <file.png>]";
 
 /// Exit status and stdout text.
 type Outcome = (u8, String);
@@ -27,13 +28,14 @@ fn run(args: &[String]) -> Outcome {
         Some("-v" | "-V" | "--version") => (0, format!("{VERSION}\n")),
         Some("-h" | "--help") => (0, top_help()),
         Some("compile") => compile_cmd(&args[1..]),
+        Some("preview") => preview_cmd(&args[1..]),
         Some(flag) if flag.starts_with('-') => usage_error(
             &format!("unknown flag {flag}"),
-            "valid flags: --help, --version; commands: compile",
+            "valid flags: --help, --version; commands: compile, preview",
         ),
         Some(other) => usage_error(
             &format!("unknown command `{other}`"),
-            "valid commands: compile. Run `tool-0 --help` for details",
+            "valid commands: compile, preview. Run `tool-0 --help` for details",
         ),
     }
 }
@@ -121,10 +123,13 @@ fn top_help() -> String {
             0,
             "commands",
             &["name", "does"],
-            &[vec![
-                V::from("compile"),
-                V::from("Validate a character file and write a rigged GLB"),
-            ]],
+            &[
+                vec![V::from("compile"), V::from("Validate a character file and write a rigged GLB")],
+                vec![
+                    V::from("preview"),
+                    V::from("Draw a character file as two PNG contact sheets: views and close-ups; bend poses and expressions"),
+                ],
+            ],
         )
         .table(
             0,
@@ -136,6 +141,101 @@ fn top_help() -> String {
             ],
         );
     t.finish()
+}
+
+/// `tool-0 preview`: compiles the file and draws it, writing two PNGs.
+fn preview_cmd(args: &[String]) -> Outcome {
+    let mut file: Option<String> = None;
+    let mut out: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if a == "--help" || a == "-h" {
+            let mut t = Toon::new();
+            t.kv(0, "usage", PREVIEW_USAGE)
+                .kv(0, "description", "Compiles the file and draws it on the CPU: <out> holds front, side, back, three-quarter, face and hand; <out stem>.poses.png the bend test's worst poses and the face expressions. Back faces are not drawn, so a part built inside out shows as a hole.")
+                .table(
+                    0,
+                    "flags",
+                    &["flag", "does"],
+                    &[vec![V::from("--out <path>"), V::from("Where to write the contact sheet (default: <file>.preview.png)")]],
+                );
+            return (0, t.finish());
+        } else if a == "--out" {
+            match args.get(i + 1) {
+                Some(v) if !v.starts_with("--") && !v.is_empty() => {
+                    out = Some(v.clone());
+                    i += 1;
+                }
+                _ => return usage_error("--out needs a path", PREVIEW_USAGE),
+            }
+        } else if let Some(v) = a.strip_prefix("--out=") {
+            if v.is_empty() {
+                return usage_error("--out needs a path", PREVIEW_USAGE);
+            }
+            out = Some(v.to_string());
+        } else if a.starts_with('-') {
+            return usage_error(
+                &format!("unknown flag {a} for `preview`"),
+                "valid flags for `preview`: --out <path> (--help always allowed)",
+            );
+        } else if file.is_none() {
+            file = Some(a.to_string());
+        } else {
+            return usage_error(&format!("unexpected argument `{a}`; preview takes one file"), PREVIEW_USAGE);
+        }
+        i += 1;
+    }
+    let Some(file) = file else {
+        return usage_error("preview needs a character file", PREVIEW_USAGE);
+    };
+    let source = match std::fs::read_to_string(&file) {
+        Ok(s) => s,
+        Err(e) => {
+            return plain_error(
+                &format!("cannot read `{file}`: {e}"),
+                "Run `tool-0` to list character files in this directory",
+            );
+        }
+    };
+    let (build, scene) = match tool_0::compile_scene(&source) {
+        Ok(b) => b,
+        Err(errors) => {
+            let mut t = Toon::new();
+            let n = errors.len();
+            t.kv(0, "error", format!("{file} has {n} problem{}; nothing drawn", if n == 1 { "" } else { "s" }))
+                .table(0, "errors", &DIAG_COLS, &diag_rows(&errors))
+                .lines(0, "help", &[format!("Run `tool-0 preview {file}` again after fixing")]);
+            return (1, t.finish());
+        }
+    };
+    let sheet_path = out.map(PathBuf::from).unwrap_or_else(|| Path::new(&file).with_extension("preview.png"));
+    let stem = sheet_path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let poses_path = sheet_path.with_file_name(format!("{}.poses.png", stem.trim_end_matches(".preview")));
+    if let Some(dir) = sheet_path.parent().filter(|d| !d.as_os_str().is_empty())
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        return plain_error(&format!("cannot create folder `{}`: {e}", dir.display()), "pick another --out path");
+    }
+    let sheet = tool_0::preview::contact_sheet(&scene);
+    let poses = tool_0::preview::pose_sheet(&scene);
+    for (path, img) in [(&sheet_path, &sheet), (&poses_path, &poses)] {
+        if let Err(e) = std::fs::write(path, img.png()) {
+            return plain_error(&format!("cannot write `{}`: {e}", path.display()), "pick another --out path");
+        }
+    }
+    let mut t = Toon::new();
+    t.kv(0, "status", if build.warnings.is_empty() { "ok" } else { "ok_with_warnings" })
+        .kv(0, "character", &build.name)
+        .kv(0, "contact_sheet", sheet_path.display().to_string())
+        .kv(0, "contact_sheet_px", format!("{}x{}", sheet.width, sheet.height))
+        .kv(0, "poses_sheet", poses_path.display().to_string())
+        .kv(0, "poses_sheet_px", format!("{}x{}", poses.width, poses.height))
+        .kv(0, "tris", build.report.tris);
+    if !build.warnings.is_empty() {
+        t.table(0, "warnings", &DIAG_COLS, &diag_rows(&build.warnings));
+    }
+    (0, t.finish())
 }
 
 fn compile_help() -> String {
@@ -390,6 +490,26 @@ fn compile_cmd(args: &[String]) -> Outcome {
         }
         t.kv(1, "shortest_edge", shortest)
             .kv(1, "longest_edge", longest);
+    }
+    {
+        let worst = r.facing.iter().max_by(|a, b| {
+            let share = |f: &(String, u32, u32)| if f.1 == 0 { 0.0 } else { f64::from(f.2) / f64::from(f.1) };
+            share(a).total_cmp(&share(b))
+        });
+        t.obj(0, "facing").kv(1, "parts_checked", r.facing.len());
+        if let Some(w) = worst {
+            let share = if w.1 == 0 { 0.0 } else { f64::from(w.2) / f64::from(w.1) };
+            t.kv(1, "most_back_faces", &w.0).kv(1, "back_face_share", (share * 10000.0).round() / 10000.0);
+        }
+        let rows: Vec<Vec<V>> = r
+            .facing
+            .iter()
+            .filter(|f| f.2 > 0)
+            .map(|f| vec![V::from(f.0.as_str()), V::from(f.1), V::from(f.2)])
+            .collect();
+        if !rows.is_empty() {
+            t.table(1, "parts_with_back_faces", &["part", "hits", "back"], &rows);
+        }
     }
     if !r.bend.expressions.is_empty() {
         let rows: Vec<Vec<V>> = r

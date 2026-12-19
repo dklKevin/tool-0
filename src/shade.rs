@@ -67,8 +67,6 @@ pub const EDGE_RADIUS: f64 = 0.012;
 /// Occlusion is strengthened this much before `crevices` scales it, so a
 /// half-hidden crease reads as dark.
 const OCCLUSION_GAIN: f64 = 1.6;
-/// Triangles per BVH leaf.
-const LEAF: usize = 4;
 
 /// Bakes `colors` for every built part.
 pub fn bake(shading: &Shading, parts: &mut [BuiltPart]) {
@@ -134,83 +132,16 @@ fn curvature(parts: &[BuiltPart]) -> HashMap<(usize, u32), f64> {
     sum.into_iter().map(|(k, (s, n))| (k, s / f64::from(n.max(1)))).collect()
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Node {
-    min: DVec3,
-    max: DVec3,
-    /// A leaf's first triangle, or an inner node's first child (the second
-    /// follows it).
-    first: u32,
-    /// Triangles in a leaf; 0 for an inner node.
-    count: u32,
-}
-
-/// A bounding volume tree over every triangle, for rays.
-struct Bvh {
-    nodes: Vec<Node>,
-    tris: Vec<[DVec3; 3]>,
-}
+/// The character's triangles, for occlusion rays.
+struct Bvh(crate::bvh::Bvh);
 
 impl Bvh {
     fn new(parts: &[BuiltPart]) -> Self {
-        let mut tris: Vec<[DVec3; 3]> = parts
+        let tris = parts
             .iter()
             .flat_map(|p| p.triangles.iter().map(|t| t.map(|i| p.positions[i as usize])))
             .collect();
-        let mut nodes = vec![Node {
-            min: DVec3::ZERO,
-            max: DVec3::ZERO,
-            first: 0,
-            count: 0,
-        }];
-        let n = tris.len();
-        Self::split(&mut nodes, &mut tris, 0, 0, n);
-        Bvh { nodes, tris }
-    }
-
-    fn split(nodes: &mut Vec<Node>, tris: &mut [[DVec3; 3]], node: usize, start: usize, end: usize) {
-        let (mut min, mut max) = (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY));
-        let (mut cmin, mut cmax) = (min, max);
-        for t in &tris[start..end] {
-            for p in t {
-                min = min.min(*p);
-                max = max.max(*p);
-            }
-            let c = (t[0] + t[1] + t[2]) / 3.0;
-            cmin = cmin.min(c);
-            cmax = cmax.max(c);
-        }
-        nodes[node].min = min;
-        nodes[node].max = max;
-        if end - start <= LEAF {
-            nodes[node].first = start as u32;
-            nodes[node].count = (end - start) as u32;
-            return;
-        }
-        let ext = cmax - cmin;
-        let axis = if ext.x >= ext.y && ext.x >= ext.z {
-            0
-        } else if ext.y >= ext.z {
-            1
-        } else {
-            2
-        };
-        let key = |t: &[DVec3; 3]| (t[0][axis] + t[1][axis] + t[2][axis]) / 3.0;
-        tris[start..end].sort_by(|a, b| key(a).total_cmp(&key(b)));
-        let mid = (start + end) / 2;
-        let left = nodes.len();
-        let blank = Node {
-            min: DVec3::ZERO,
-            max: DVec3::ZERO,
-            first: 0,
-            count: 0,
-        };
-        nodes.push(blank);
-        nodes.push(blank);
-        nodes[node].first = left as u32;
-        nodes[node].count = 0;
-        Self::split(nodes, tris, left, start, mid);
-        Self::split(nodes, tris, left + 1, mid, end);
+        Bvh(crate::bvh::Bvh::new(tris))
     }
 
     /// The share of the sky over `q` (facing `n`) hidden within `reach`,
@@ -222,75 +153,12 @@ impl Bvh {
         let mut hidden = 0.0;
         for r in RAYS {
             let d = t * r[0] + b * r[1] + n * r[2];
-            if let Some(dist) = self.nearest(origin, d, reach) {
-                hidden += 1.0 - dist / reach;
+            if let Some(hit) = self.0.nearest(origin, d, reach) {
+                hidden += 1.0 - hit.dist / reach;
             }
         }
         hidden / RAYS.len() as f64
     }
-
-    /// Distance to the nearest triangle along the ray, within `reach`.
-    fn nearest(&self, o: DVec3, d: DVec3, reach: f64) -> Option<f64> {
-        let inv = DVec3::ONE / d;
-        let mut best = reach;
-        let mut hit = false;
-        let mut stack = vec![0usize];
-        while let Some(i) = stack.pop() {
-            let node = self.nodes[i];
-            if !slab(node.min, node.max, o, inv, best) {
-                continue;
-            }
-            if node.count > 0 {
-                let s = node.first as usize;
-                for tri in &self.tris[s..s + node.count as usize] {
-                    if let Some(t) = ray_triangle(o, d, tri)
-                        && t < best
-                    {
-                        best = t;
-                        hit = true;
-                    }
-                }
-            } else {
-                stack.push(node.first as usize);
-                stack.push(node.first as usize + 1);
-            }
-        }
-        hit.then_some(best)
-    }
-}
-
-/// Whether the ray from `o` (direction with inverse `inv`) enters the box
-/// before `far`.
-fn slab(min: DVec3, max: DVec3, o: DVec3, inv: DVec3, far: f64) -> bool {
-    let a = (min - o) * inv;
-    let b = (max - o) * inv;
-    let lo = a.min(b).max_element().max(0.0);
-    let hi = a.max(b).min_element().min(far);
-    lo <= hi
-}
-
-/// Distance along the ray to the triangle, if it crosses it ahead.
-fn ray_triangle(o: DVec3, d: DVec3, t: &[DVec3; 3]) -> Option<f64> {
-    let e1 = t[1] - t[0];
-    let e2 = t[2] - t[0];
-    let p = d.cross(e2);
-    let det = e1.dot(p);
-    if det.abs() < 1e-14 {
-        return None;
-    }
-    let inv = 1.0 / det;
-    let s = o - t[0];
-    let u = s.dot(p) * inv;
-    if !(0.0..=1.0).contains(&u) {
-        return None;
-    }
-    let q = s.cross(e1);
-    let v = d.dot(q) * inv;
-    if v < 0.0 || u + v > 1.0 {
-        return None;
-    }
-    let dist = e2.dot(q) * inv;
-    (dist > 0.0).then_some(dist)
 }
 
 #[cfg(test)]
@@ -303,12 +171,5 @@ mod tests {
             let v = DVec3::from_array(r);
             assert!((v.length() - 1.0).abs() < 1e-8 && v.z > 0.0);
         }
-    }
-
-    #[test]
-    fn a_ray_hits_a_triangle_ahead_and_not_behind() {
-        let tri = [DVec3::new(-1.0, -1.0, 2.0), DVec3::new(1.0, -1.0, 2.0), DVec3::new(0.0, 1.0, 2.0)];
-        assert!((ray_triangle(DVec3::ZERO, DVec3::Z, &tri).unwrap() - 2.0).abs() < 1e-12);
-        assert!(ray_triangle(DVec3::ZERO, -DVec3::Z, &tri).is_none());
     }
 }

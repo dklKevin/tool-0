@@ -7,11 +7,14 @@
 //! The library does no file or console I/O, so it can also build to WebAssembly.
 
 pub mod bend;
+pub mod bvh;
 pub mod checks;
 pub mod diag;
 pub mod ends;
 pub mod export;
 pub mod face;
+pub mod facing;
+pub mod forms;
 pub mod file;
 pub mod geometry;
 pub mod hair;
@@ -19,6 +22,7 @@ pub mod hand;
 pub mod hub;
 pub mod mesh;
 pub mod pose;
+pub mod preview;
 pub mod rig;
 pub mod shade;
 pub mod texture;
@@ -77,6 +81,9 @@ pub struct BuiltPart {
     /// An eyeball, iris or pupil: how it is projected onto the shared eye
     /// texture instead of the atlas.
     pub eye: Option<texture::EyeProj>,
+    /// For each triangle, the character part it was built for: its index,
+    /// with [`facing::MIRRORED`] for a mirror copy.
+    pub tri_part: Vec<u32>,
 }
 
 /// A successful compile: the GLB bytes, totals, and any warnings.
@@ -90,8 +97,20 @@ pub struct Build {
     pub warnings: Vec<Diagnostic>,
 }
 
+/// What a compile built, for drawing it: the character, every part as it
+/// was exported, and the baked maps.
+pub struct Scene {
+    pub character: file::Character,
+    pub parts: Vec<BuiltPart>,
+    pub maps: Option<texture::Maps>,
+}
+
 /// Tries at fitting `oval` parts into the triangle budget.
 const BUDGET_TRIES: usize = 12;
+
+/// A build under the budget by no more than this share of it is close
+/// enough; one further under is built again, finer.
+const BUDGET_FILL: f64 = 0.96;
 
 /// A character built at one coarsening, with its warnings.
 type Attempt = (file::Character, Vec<BuiltPart>, Vec<Diagnostic>);
@@ -102,6 +121,11 @@ type Attempt = (file::Character, Vec<BuiltPart>, Vec<Diagnostic>);
 /// if that is over the triangle budget, they are built more coarsely, all
 /// alike, until the model fits. The same text always gives the same bytes.
 pub fn compile(source: &str) -> Result<Build, Vec<Diagnostic>> {
+    compile_scene(source).map(|(build, _)| build)
+}
+
+/// [`compile`], keeping what was built for drawing it.
+pub fn compile_scene(source: &str) -> Result<(Build, Scene), Vec<Diagnostic>> {
     let mut coarsen = 1.0;
     let mut tries = 0;
     let mut last: Option<(f64, f64)> = None;
@@ -109,6 +133,10 @@ pub fn compile(source: &str) -> Result<Build, Vec<Diagnostic>> {
     // corners left), and the last build that did not.
     let mut broke = f64::INFINITY;
     let mut fits: Option<Attempt> = None;
+    // The coarsest try over the budget, and the most triangles under it
+    // with the coarsening that gave them.
+    let mut over = 0.0_f64;
+    let mut under: Option<(usize, f64, Attempt)> = None;
     loop {
         tries += 1;
         let parsed = file::parse_with(source, coarsen).and_then(|(ch, w)| build_all(&ch).map(|b| (ch, b, w)));
@@ -117,6 +145,10 @@ pub fn compile(source: &str) -> Result<Build, Vec<Diagnostic>> {
             // Built too coarsely for a join: back off toward the last that
             // worked.
             Err(e) => match last {
+                _ if under.is_some() => {
+                    let (_, _, (ch, built, warnings)) = under.take().expect("checked");
+                    return finish(ch, built, warnings);
+                }
                 Some((c0, _)) if tries < BUDGET_TRIES && coarsen / c0 > 1.01 => {
                     broke = broke.min(coarsen);
                     coarsen = (c0 * broke).sqrt();
@@ -129,14 +161,43 @@ pub fn compile(source: &str) -> Result<Build, Vec<Diagnostic>> {
             },
         };
         let tris: usize = built.iter().map(|b| b.triangles.len()).sum();
-        if ch.density.is_none() || tris <= ch.tri_budget as usize || tries >= BUDGET_TRIES {
+        let budget = ch.tri_budget as usize;
+        if ch.density.is_none() || (tris <= budget && over == 0.0) {
+            return finish(ch, built, warnings);
+        }
+        if tris <= budget {
+            // Under: keep the fullest build, and if it leaves much of the
+            // budget unused, try between it and the last one over.
+            if under.as_ref().is_none_or(|u| tris > u.0) {
+                under = Some((tris, coarsen, (ch, built, warnings)));
+            }
+            let (best, at, _) = under.as_ref().expect("just set");
+            let next = (over * at).sqrt();
+            if tries >= BUDGET_TRIES || *best as f64 >= BUDGET_FILL * budget as f64 || next / over < 1.005 {
+                let (_, _, (ch, built, warnings)) = under.take().expect("just set");
+                return finish(ch, built, warnings);
+            }
+            coarsen = next;
+            continue;
+        }
+        over = over.max(coarsen);
+        if let Some((_, at, _)) = &under {
+            let next = (over * at).sqrt();
+            if tries >= BUDGET_TRIES || at / over < 1.005 {
+                let (_, _, (ch, built, warnings)) = under.take().expect("checked");
+                return finish(ch, built, warnings);
+            }
+            coarsen = next;
+            continue;
+        }
+        if tries >= BUDGET_TRIES {
             return finish(ch, built, warnings);
         }
         // Corners and rings each grow as one over the root of the
         // tolerance, so `oval` triangles grow as one over it; hands, hair
         // chunks and eyes stay as they are. From two tries, fit
         // tris = fixed + k / coarsen and aim just under the budget.
-        let budget = ch.tri_budget as f64;
+        let budget = budget as f64;
         let (c, n) = (coarsen, tris as f64);
         let mut next = c * n / budget * 1.02;
         if let Some((c0, n0)) = last {
@@ -228,6 +289,9 @@ fn build_all(ch: &Character) -> Result<Vec<BuiltPart>, Vec<Diagnostic>> {
             }
         }
         b.eye = eye_proj(ch, i);
+        if b.tri_part.len() != b.triangles.len() {
+            b.tri_part = vec![i as u32; b.triangles.len()];
+        }
         surface_of[i] = surface;
         b.surface = surface;
         surface += 1;
@@ -287,7 +351,7 @@ fn eye_proj(ch: &Character, i: usize) -> Option<texture::EyeProj> {
 }
 
 /// Checks and exports a built character.
-fn finish(ch: Character, mut built: Vec<BuiltPart>, mut warnings: Vec<Diagnostic>) -> Result<Build, Vec<Diagnostic>> {
+fn finish(ch: Character, mut built: Vec<BuiltPart>, mut warnings: Vec<Diagnostic>) -> Result<(Build, Scene), Vec<Diagnostic>> {
     if let Some(r) = &ch.face {
         follow_face(r, &mut built);
     }
@@ -317,13 +381,21 @@ fn finish(ch: Character, mut built: Vec<BuiltPart>, mut warnings: Vec<Diagnostic
     let lods = lod::levels(&built, ch.lods - 1);
     report.lod_tris = lods.iter().map(|l| l.iter().map(|p| p.triangles.len()).sum()).collect();
     let glb = export::glb(&ch, &built, maps.as_ref(), &lods);
-    Ok(Build {
+    let build = Build {
         name: ch.name.clone(),
         joint_ids: ch.joints.iter().map(|j| j.id.clone()).collect(),
         glb,
         report,
         warnings,
-    })
+    };
+    Ok((
+        build,
+        Scene {
+            character: ch,
+            parts: built,
+            maps,
+        },
+    ))
 }
 
 /// Separate parts on the face, such as a nose, brows or teeth, held whole
@@ -606,8 +678,9 @@ fn build_cage(ch: &Character, index: usize, part: &Part, cage: Cage) -> Result<B
         }
         mesh = mesh.subdivide();
     }
-    let limit = mesh.limit().map_err(internal)?;
+    let mut limit = mesh.limit().map_err(internal)?;
     let hand = hand.map(|h| limit_hand(&mesh, &h)).transpose().map_err(internal)?;
+    raise_forms(ch, &mut limit, &|_| vec![(index, false, 1.0)]);
     let mut surface_influences = match part.bind {
         // A following shell gets its weights from the skin it covers, once
         // that is built (see `follow_skin`); until then it is rigid.
@@ -668,6 +741,56 @@ fn build_cage(ch: &Character, index: usize, part: &Part, cage: Cage) -> Result<B
 
 /// Render vertices by (surface vertex, UV bits).
 type VertexIndex = HashMap<(u32, u64, u64), u32>;
+
+/// Who owns a smooth surface's vertex: each part with its share, and
+/// whether the vertex is on that part's mirror copy.
+type Owned<'a> = dyn Fn(usize) -> Vec<(usize, bool, f64)> + 'a;
+
+/// Step, in metres, for the slope of a form's height across the surface.
+const FORM_SLOPE_STEP: f64 = 2e-4;
+
+/// Raises the smooth surface by the bulges, ridges and nose of the parts
+/// that own it, each vertex along its normal by its owners' shares. A
+/// mirror copy's vertex takes the form of its mirror image. Each raised
+/// vertex's normal tips against the slope of the height there, so the
+/// forms shade as smoothly as the surface under them.
+fn raise_forms(ch: &Character, limit: &mut mesh::Limit, owned: &Owned) {
+    if ch.forms.is_empty() {
+        return;
+    }
+    let mut fields: BTreeMap<usize, Option<forms::Field>> = BTreeMap::new();
+    for part in ch.forms.iter().map(|f| f.part) {
+        fields.entry(part).or_insert_with(|| {
+            let mine: Vec<&forms::Form> = ch.forms.iter().filter(|f| f.part == part).collect();
+            Some(forms::Field::new(&ch.parts[part], &mine))
+        });
+    }
+    let height = |v: usize, p: DVec3, n: DVec3| -> f64 {
+        let mut h = 0.0;
+        for (part, mirrored, share) in owned(v) {
+            if share <= 1e-9 {
+                continue;
+            }
+            let Some(Some(field)) = fields.get(&part) else { continue };
+            let flip = |q: DVec3| if mirrored { DVec3::new(-q.x, q.y, q.z) } else { q };
+            h += share * field.height(flip(p), flip(n));
+        }
+        h
+    };
+    for v in 0..limit.positions.len() {
+        let (p, n) = (limit.positions[v], limit.normals[v]);
+        let h = height(v, p, n);
+        if h == 0.0 {
+            continue;
+        }
+        let a = n.any_orthonormal_vector();
+        let b = n.cross(a);
+        let e = FORM_SLOPE_STEP;
+        let slope = |d: DVec3| (height(v, p + d * e, n) - height(v, p - d * e, n)) / (2.0 * e);
+        limit.positions[v] = p + n * h;
+        limit.normals[v] = (n - a * slope(a) - b * slope(b)).normalize_or(n);
+    }
+}
 
 /// Hand shares packed three channels to a value, to carry through
 /// subdivision like positions.
@@ -822,6 +945,8 @@ struct Owner {
     hand: Vec<usize>,
     /// A socket's lining, which no cover lies over.
     socket: bool,
+    /// The mirror copy of a mirrored join or socket.
+    mirrored: bool,
 }
 
 impl Owner {
@@ -836,6 +961,7 @@ impl Owner {
             total: spine.total(),
             hand: p.hand_bones.clone(),
             socket: false,
+            mirrored: false,
         }
     }
 
@@ -852,6 +978,7 @@ impl Owner {
         }
         if p.mirrored {
             o.hand = o.hand.iter().map(|&j| ch.mirror_of[j]).collect();
+            o.mirrored = true;
         }
         o
     }
@@ -886,6 +1013,8 @@ struct HubSkin {
     /// For each triangle of `full`: the cage face it came from, and the UV
     /// at each corner.
     tri_face: Vec<u32>,
+    /// For each cage face, the part it was built for, as a facing label.
+    face_label: Vec<u32>,
     tri_uvs: Vec<[DVec2; 3]>,
     /// How high the covers built so far stand off each vertex of `full`:
     /// the next cover lies on top of them.
@@ -920,6 +1049,14 @@ fn build_hub(ch: &Character, host: usize) -> Result<(Vec<BuiltPart>, HubSkin), V
             .collect(),
         full: BuiltPart::default(),
         tri_face: Vec::new(),
+        face_label: cage
+            .face_owner
+            .iter()
+            .map(|&o| {
+                let o = &owners[o as usize];
+                o.part as u32 | if o.mirrored { facing::MIRRORED } else { 0 }
+            })
+            .collect(),
         tri_uvs: Vec::new(),
         stack: Vec::new(),
     };
@@ -980,13 +1117,22 @@ fn build_hub(ch: &Character, host: usize) -> Result<(Vec<BuiltPart>, HubSkin), V
         }
         mesh = mesh.subdivide();
     }
-    let limit = mesh.limit().map_err(internal)?;
+    let mut limit = mesh.limit().map_err(internal)?;
     let hand = hand.map(|h| limit_hand(&mesh, &h)).transpose().map_err(internal)?;
     let shares: Vec<Vec<DVec3>> = shares
         .iter()
         .map(|c| mesh.limit_values(c))
         .collect::<Result<_, _>>()
         .map_err(internal)?;
+    // A socket's lining keeps its shape: only the sweeps' own skin rises.
+    raise_forms(ch, &mut limit, &|v| {
+        owners
+            .iter()
+            .zip(&shares)
+            .filter(|(o, _)| !o.socket)
+            .map(|(o, c)| (o.part, o.mirrored, c[v].x))
+            .collect()
+    });
     let stations = twist_stations(ch);
     let mut influences: Vec<Influence> = (0..limit.positions.len())
         .map(|v| {
@@ -1173,6 +1319,8 @@ fn build_hub(ch: &Character, host: usize) -> Result<(Vec<BuiltPart>, HubSkin), V
             });
         }
         part.triangles.push(tri);
+        let owner = &owners[face_owner[k / 2] as usize];
+        part.tri_part.push(owner.part as u32 | if owner.mirrored { facing::MIRRORED } else { 0 });
     }
     if covered_here {
         skin.full.positions = limit.positions.clone();
@@ -1644,6 +1792,7 @@ fn cover_part(ch: &Character, index: usize, skin: &mut HubSkin) -> Result<BuiltP
             });
         }
         out.triangles.push(t);
+        out.tri_part.push(facing::over(index as u32, skin.face_label[skin.tri_face[k] as usize]));
     }
     // The hem: edges of the whole cover with no covered triangle on their
     // other side, as they run round the outside; rolled where they show.
@@ -1703,6 +1852,7 @@ fn cover_part(ch: &Character, index: usize, skin: &mut HubSkin) -> Result<BuiltP
         for j in 0..segments {
             out.triangles.push([rb[j], ra[j], ra[j + 1]]);
             out.triangles.push([rb[j], ra[j + 1], rb[j + 1]]);
+            out.tri_part.extend([index as u32; 2]);
         }
     }
     // The next cover lies on this one, and a little past its hem, where
@@ -1806,6 +1956,7 @@ fn mirror_part(part: &BuiltPart, mirror_of: &[usize]) -> BuiltPart {
         tangents: part.tangents.iter().map(|t| [-t[0], t[1], t[2], -t[3]]).collect(),
         marks: part.marks.clone(),
         eye: part.eye.map(|e| e.mirrored()),
+        tri_part: part.tri_part.iter().map(|&t| facing::mirrored(t)).collect(),
     }
 }
 
@@ -2187,6 +2338,7 @@ mod tests {
             tangents: Vec::new(),
             marks: Vec::new(),
             eye: None,
+            tri_part: Vec::new(),
         };
         let volume = |p: &BuiltPart| -> f64 {
             p.triangles

@@ -8,6 +8,9 @@
 # glowing in its pommel. Every material bakes into one 2048 texture set:
 # colour, occlusion with roughness and metal, a normal map carrying each
 # material's surface detail, and the gem's glow.
+# The body takes the level 8 human's shaping: squared, flattened sections,
+# bulges under the armour, and a brow, cheekbones and a jaw line on the
+# face, which is built twice as finely, with the nose grown out of it.
 # Written by hand, without a helper script.
 #
 # Axes: +Y up, +Z front, +X the knight's left. Metres.
@@ -121,36 +124,36 @@ kind = "sweep"
 joints = ["pelvis", "spine", "chest", "neck", "head", "head_top"]
 bind = "smooth"
 material = "skin"
+# The face is built twice as finely as the body, for its forms.
+zones = [{ t = [0.745, 0.94], detail = 2.0 }]
 sections = [
-  { t = 0.0, poly = "oval", scale = [0.14, 0.1] },
-  { t = 0.08, poly = "oval", scale = [0.152, 0.108] },
-  { t = 0.2, poly = "oval", scale = [0.13, 0.092] },
-  { t = 0.33, poly = "oval", scale = [0.14, 0.098] },
-  { t = 0.45, poly = "oval", scale = [0.155, 0.105] },
-  { t = 0.56, poly = "oval", scale = [0.16, 0.1] },
-  { t = 0.63, poly = "oval", scale = [0.125, 0.085] },
+  { t = 0.0, poly = "oval", scale = [0.14, 0.1], square = 0.25 },
+  { t = 0.08, poly = "oval", scale = [0.152, 0.108], square = 0.3 },
+  { t = 0.2, poly = "oval", scale = [0.13, 0.092], square = 0.15 },
+  { t = 0.33, poly = "oval", scale = [0.14, 0.098], square = 0.2, flat = [[270, 0.1]] },
+  { t = 0.45, poly = "oval", scale = [0.155, 0.105], square = 0.35, flat = [[270, 0.18]], pinch = [[270, 0.06, 18]] },
+  { t = 0.56, poly = "oval", scale = [0.16, 0.1], square = 0.45, flat = [[270, 0.15], [90, 0.08]] },
+  { t = 0.63, poly = "oval", scale = [0.125, 0.085], square = 0.3 },
   { t = 0.67, poly = "oval", scale = [0.062, 0.06] },
   { t = 0.72, poly = "oval", scale = [0.058, 0.06] },
-  { t = 0.755, poly = "oval", scale = [0.075, 0.09] },
-  { t = 0.8, poly = "oval", scale = [0.09, 0.103] },
-  { t = 0.86, poly = "oval", scale = [0.098, 0.108] },
-  { t = 0.93, poly = "oval", scale = [0.097, 0.106] },
+  { t = 0.755, poly = "oval", scale = [0.075, 0.09], square = 0.15 },
+  { t = 0.8, poly = "oval", scale = [0.09, 0.103], square = 0.15 },
+  { t = 0.86, poly = "oval", scale = [0.098, 0.108], flat = [[0, 0.06], [180, 0.06]] },
+  { t = 0.93, poly = "oval", scale = [0.097, 0.106], square = 0.1 },
   { t = 0.975, poly = "oval", scale = [0.08, 0.088] },
   { t = 1.0, poly = "oval", scale = [0.04, 0.045] },
 ]
-
-[[parts]]
-id = "nose"
-kind = "sweep"
-joints = ["head"]
-path = [[0.0, 0.115, 0.088], [0.0, 0.095, 0.118], [0.0, 0.074, 0.136]]
-bind = "rigid"
-material = "skin"
-sections = [
-  { t = 0.0, poly = "oval", scale = [0.008, 0.008] },
-  { t = 0.45, poly = "oval", scale = [0.009, 0.01] },
-  { t = 0.82, poly = "oval", scale = [0.016, 0.013] },
-  { t = 1.0, poly = "oval", scale = [0.014, 0.009] },
+# Chest and shoulder blades under the armour; a heavy brow, cheekbones
+# and a square jaw on the face.
+bulges = [
+  { t = 0.53, angle = 66, size = [0.065, 0.075], height = 0.006, mirror = true },
+  { t = 0.56, angle = 236, size = [0.065, 0.055], height = 0.004, mirror = true },
+  { t = 0.04, angle = 250, size = [0.06, 0.065], height = 0.012, mirror = true },
+  { t = 0.85, angle = 50, size = [0.016, 0.026], height = 0.004, mirror = true },
+]
+ridges = [
+  { points = [[0.905, 50], [0.913, 68], [0.907, 86]], width = 0.013, height = 0.004, mirror = true },
+  { points = [[0.77, 40], [0.765, 62], [0.762, 90], [0.765, 118], [0.77, 140]], width = 0.014, height = 0.003 },
 ]
 
 [[parts]]
@@ -161,6 +164,7 @@ bind = "smooth"
 material = "skin"
 join = { part = "body", at = "hip" }
 mirror_x = true
+bulges = [{ t = 0.5, angle = 270, size = [0.09, 0.04], height = 0.01 }]
 sections = [
   { t = 0.0, poly = "oval", scale = [0.085, 0.09] },
   { t = 0.12, poly = "oval", scale = [0.088, 0.09] },
@@ -180,7 +184,11 @@ bind = "smooth"
 material = "skin"
 join = "body"
 mirror_x = true
-hand = { length = 0.185, scale = [0.042, 0.015], palm = 0.5, fingers = 4, spread = 8, curl = 30, toward = [-0.75, -0.65, 0.0], thumb = { length = 0.065, spread = 40, curl = 20 } }
+hand = { length = 0.185, scale = [0.042, 0.015], palm = 0.5, fingers = 4, spread = 8, curl = 30, toward = [-0.75, -0.65, 0.0], thumb = { length = 0.065, spread = 40, curl = 20 }, detail = 0.7 }
+bulges = [
+  { t = 0.24, angle = 90, size = [0.06, 0.03], height = 0.006 },
+  { t = 0.66, angle = 120, size = [0.06, 0.028], height = 0.005 },
+]
 sections = [
   { t = 0.0, poly = "oval", scale = [0.05, 0.05] },
   { t = 0.15, poly = "oval", scale = [0.052, 0.05] },
@@ -209,6 +217,7 @@ sections = [
 
 [head]
 part = "body"
+nose = { t = 0.888, length = 0.06, width = 0.03, height = 0.028 }
 eyes = { t = 0.88, angle = 64, radius = 0.024, depth = 0.04, material = "socket", eyeball = { material = "eye", size = 0.72, iris = { material = "iris", size = 0.52 }, pupil = { material = "pupil" } }, lids = { open = 0.85 } }
 mouth = { t = 0.79, angle = 90, size = [0.026, 0.011], depth = 0.02, material = "mouth", jaw = "jaw", lips = { thickness = 0.0065, material = "lips" } }
 

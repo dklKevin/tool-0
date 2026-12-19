@@ -37,6 +37,7 @@ const KNUCKLE_ROUND: f64 = 1.25;
 pub(crate) fn close(b: &mut Builder, ring: &[u32], end: End, spine: &Spine, t_last: f64, scale: [f64; 2]) {
     match end {
         End::Cap => cap(b, ring),
+        End::Cup => cup(b, ring, spine, t_last),
         End::Point => point(b, ring, spine, t_last),
         End::Claw(claw) => hooks(b, ring, &claw, spine, t_last),
         End::Paw(paw) => digits(b, ring, &paw, spine, t_last, scale),
@@ -52,6 +53,39 @@ fn cap(b: &mut Builder, ring: &[u32]) {
         uv::CAP_END + uv::CAP_RADIUS * DVec2::new(angle.cos(), angle.sin())
     };
     b.face(ring.to_vec(), (0..k).map(disc));
+}
+
+/// A cup's rings past the end ring: size against the end ring, how far
+/// out along the spine against its mean radius, and the crease on the
+/// ring. The rim's crest, its inside edge, and the bottom of the bowl.
+const CUP_RINGS: [(f64, f64, f64); 3] = [(0.97, 0.28, 0.8), (0.74, 0.16, 0.0), (0.5, -0.4, 0.0)];
+
+/// Rolls the end ring over into a rim and sinks a bowl inside it.
+fn cup(b: &mut Builder, ring: &[u32], spine: &Spine, t_last: f64) {
+    let total = spine.total();
+    let f = spine.frame(t_last);
+    let offsets = local_offsets(b, ring, spine, t_last);
+    let radius = offsets.iter().map(|o| o.x.hypot(o.y)).sum::<f64>() / offsets.len() as f64;
+    let mut prev = ring.to_vec();
+    let mut v_prev = uv::side_v(t_last);
+    for (k, &(size, out, crease)) in CUP_RINGS.iter().enumerate() {
+        let next: Vec<u32> = offsets
+            .iter()
+            .map(|o| {
+                let p = f.centre + (f.across * o.x + f.depth * o.y) * size + f.tangent * (o.z + out * radius);
+                b.vertex(p, t_last * total)
+            })
+            .collect();
+        let v = v_prev + (1.0 - v_prev) * (k + 1) as f64 / (CUP_RINGS.len() + 1) as f64;
+        b.band(&prev, &next, v_prev, v);
+        if crease > 0.0 {
+            let n = next.len();
+            b.creases.extend((0..n).map(|i| (next[i], next[(i + 1) % n], crease)));
+        }
+        prev = next;
+        v_prev = v;
+    }
+    cap(b, &prev);
 }
 
 /// The ring's corners in the frame at `t_last`: across, depth, along.

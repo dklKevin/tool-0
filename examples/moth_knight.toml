@@ -9,6 +9,9 @@
 # that gives it expressions. Steel plate and a fur ruff lie over the body.
 # Every budget is met at once: triangles, bones, face bones, bones per
 # vertex, and one 2048 texture set plus the shared 256 eye texture.
+# The thorax is squared and flat-backed; ridges band the abdomen and keel
+# the face between the eyes under a heavy brow, over cheek plates. The face
+# is built twice as finely, the hands and antennae more coarsely.
 # Written by hand, without a helper script.
 #
 # Axes: +Y up, +Z front, +X the knight's left. Metres.
@@ -178,22 +181,38 @@ kind = "sweep"
 joints = ["pelvis", "spine", "chest", "neck", "head", "head_top"]
 bind = "smooth"
 material = "fuzz"
+# The face is built twice as finely as the body, for its plates.
+zones = [{ t = [0.745, 0.975], detail = 2.0 }]
 sections = [
   { t = 0.0, poly = "oval", scale = [0.14, 0.1] },
   { t = 0.08, poly = "oval", scale = [0.152, 0.108] },
   { t = 0.2, poly = "oval", scale = [0.125, 0.09] },
   { t = 0.33, poly = "oval", scale = [0.14, 0.1] },
-  { t = 0.45, poly = "oval", scale = [0.158, 0.11] },
-  { t = 0.56, poly = "oval", scale = [0.165, 0.112] },
-  { t = 0.63, poly = "oval", scale = [0.125, 0.09] },
+  { t = 0.45, poly = "oval", scale = [0.158, 0.11], square = 0.15, flat = [[270, 0.12]] },
+  { t = 0.56, poly = "oval", scale = [0.165, 0.112], square = 0.45, flat = [[270, 0.12], [90, 0.08]] },
+  { t = 0.63, poly = "oval", scale = [0.125, 0.09], square = 0.3 },
   { t = 0.67, poly = "oval", scale = [0.06, 0.058] },
   { t = 0.72, poly = "oval", scale = [0.056, 0.058] },
-  { t = 0.755, poly = "oval", scale = [0.08, 0.088] },
-  { t = 0.8, poly = "oval", scale = [0.1, 0.1] },
-  { t = 0.86, poly = "oval", scale = [0.11, 0.104] },
+  { t = 0.755, poly = "oval", scale = [0.08, 0.088], square = 0.2 },
+  { t = 0.8, poly = "oval", scale = [0.1, 0.1], square = 0.2 },
+  { t = 0.86, poly = "oval", scale = [0.11, 0.104], square = 0.1 },
   { t = 0.93, poly = "oval", scale = [0.106, 0.1] },
   { t = 0.975, poly = "oval", scale = [0.085, 0.082] },
   { t = 1.0, poly = "oval", scale = [0.045, 0.042] },
+]
+# Furred bands round the abdomen; a keel down the face between the eyes,
+# a heavy brow over them and cheek plates under them.
+ridges = [
+  { points = [[0.06, 20], [0.07, 90], [0.06, 160]], width = 0.03, height = 0.008 },
+  { points = [[0.12, 15], [0.13, 90], [0.12, 165]], width = 0.03, height = 0.008 },
+  { points = [[0.06, 200], [0.07, 270], [0.06, 340]], width = 0.03, height = 0.008 },
+  { points = [[0.12, 195], [0.13, 270], [0.12, 345]], width = 0.03, height = 0.008 },
+  { points = [[0.95, 90], [0.9, 90], [0.84, 90], [0.81, 90]], width = 0.018, height = 0.007 },
+  { points = [[0.935, 66], [0.948, 46], [0.94, 26]], width = 0.014, height = 0.005, mirror = true },
+]
+bulges = [
+  { t = 0.82, angle = 52, size = [0.03, 0.022], height = 0.006, mirror = true },
+  { t = 0.5, angle = 68, size = [0.07, 0.08], height = 0.007, mirror = true },
 ]
 
 [[parts]]
@@ -223,7 +242,11 @@ bind = "smooth"
 material = "fuzz"
 join = "body"
 mirror_x = true
-hand = { length = 0.17, scale = [0.04, 0.015], palm = 0.5, fingers = 3, spread = 10, curl = 30, toward = [-0.75, -0.65, 0.0], thumb = { length = 0.06, spread = 40, curl = 20 } }
+hand = { length = 0.17, scale = [0.04, 0.015], palm = 0.5, fingers = 3, spread = 10, curl = 30, toward = [-0.75, -0.65, 0.0], thumb = { length = 0.06, spread = 40, curl = 20 }, detail = 0.7 }
+bulges = [
+  { t = 0.24, angle = 90, size = [0.06, 0.03], height = 0.006 },
+  { t = 0.66, angle = 120, size = [0.06, 0.028], height = 0.005 },
+]
 sections = [
   { t = 0.0, poly = "oval", scale = [0.048, 0.048] },
   { t = 0.15, poly = "oval", scale = [0.05, 0.048] },
@@ -243,6 +266,7 @@ material = "fuzz"
 join = "body"
 mirror_x = true
 claw = { length = 0.07, spread = 35, curl = 45 }
+bulges = [{ t = 0.25, angle = 90, size = [0.05, 0.025], height = 0.005 }]
 sections = [
   { t = 0.0, poly = "oval", scale = [0.04, 0.04] },
   { t = 0.3, poly = "oval", scale = [0.036, 0.035] },
@@ -294,6 +318,7 @@ bind = "chain"
 material = "antenna"
 mirror_x = true
 end = "point"
+detail = 0.6
 plume = { from = 0.2, count = 18, length = 0.055, width = 0.006, angle = 50, spread = 150 }
 sections = [
   { t = 0.0, poly = "oval", scale = [0.006, 0.006] },
